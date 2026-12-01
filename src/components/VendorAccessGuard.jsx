@@ -1,3 +1,4 @@
+import { canManageIida, isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { hasVendorAccess as canUseVendorTools } from "@/utils/vendorAccess";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
@@ -21,7 +22,7 @@ export function VendorAccessGuard({ children }) {
 
   // If auth is resolved and no user, redirect to home
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (!isIidaWorkspace() && !authLoading && !user) {
       navigate("/");
     }
   }, [user, authLoading, navigate]);
@@ -39,6 +40,7 @@ export function VendorAccessGuard({ children }) {
   }
 
   if (!user) {
+    if (isIidaWorkspace()) return <Button onClick={() => window.dispatchEvent(new Event("rafchu:open-login"))}>Sign in to manage Iida’s inventory</Button>;
     return null;
   }
 
@@ -61,6 +63,7 @@ export function VendorAccessGuard({ children }) {
   // firestore.rules); the legacy `isVendor` self-serve flag no longer unlocks
   // the toolkit on its own. The owner/admin always passes.
   const subscriptionStatus = userProfile?.vendorAccess?.status || "none";
+  if (isIidaWorkspace() && !canManageIida(user)) return <p>This inventory belongs to the Rafchu owner account.</p>;
   if (canUseVendorTools(userProfile)) return children;
 
   // Show upgrade prompt

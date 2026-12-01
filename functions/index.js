@@ -4,7 +4,7 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 
 
-const { parseReceipt } = require("./parseReceipt");
+const { parseReceipt, parseIidaReceipt } = require("./parseReceipt");
 const { parseCardPhoto } = require("./parseCardPhoto");
 const { fetchConditionAwarePrice } = require("./conditionAwarePricing");
 
@@ -4055,6 +4055,7 @@ exports.triggerSetCatalogSync = withSecrets({
 // EXPENSE RECEIPT OCR (Gemini Vision)
 // ================================================================================
 exports.parseReceipt = parseReceipt;
+exports.parseIidaReceipt = parseIidaReceipt;
 
 // ================================================================================
 // CARD PHOTO SCANNER (Gemini Vision)
@@ -4201,6 +4202,10 @@ exports.proxyImage = functions.runWith({
 
 // Sanitized public read models. Clients cannot write these documents.
 const { syncPublicUser, syncWishlist, syncRating } = require('./publicData');
+const { syncIidaPublicInventory } = require('./iidaPublic');
+exports.syncIidaPublicInventory = functions.runWith({ failurePolicy: true }).firestore
+  .document('iida_workspaces/{owner}/collections/{uid}')
+  .onWrite((_change, context) => syncIidaPublicInventory(admin.firestore(), context.params.owner, context.params.uid));
 for (const [name, source] of Object.entries({ syncPublicProfile: 'users', syncPublicInventory: 'collections', syncPublicCollection: 'collector_collections', syncPublicAdmin: 'admins', syncPublicVendorStats: 'public_vendor_stats' })) {
   exports[name] = functions.runWith({ failurePolicy: true }).firestore.document(`${source}/{uid}`).onWrite((_change, context) => syncPublicUser(admin.firestore(), context.params.uid));
 }
@@ -4214,3 +4219,13 @@ exports.listMarketplace = functions.https.onCall(async (data, context) => {
   const { listMarketplacePage } = require('./marketplace');
   return listMarketplacePage(admin.firestore(), cursor);
 });
+
+const instinct = require("./instinctBusiness");
+const instinctOwner = require("./instinctOwner").ownerConnectionHandler(admin);
+const instinctBusiness = instinct.businessHandler({
+  grantProvider:async () => (await admin.firestore().doc(instinct.GRANT).get()).data(),
+});
+exports.instinctBusiness = require("firebase-functions/v2/https").onRequest({
+  region:"us-central1",memory:"256MiB",timeoutSeconds:60,maxInstances:4,
+}, (req,res) => ["/owner/status","/owner/issue","/owner/revoke"].includes(req.path)
+  ? instinctOwner(req,res) : instinctBusiness(req,res));

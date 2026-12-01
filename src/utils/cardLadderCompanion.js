@@ -1,4 +1,6 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { workspaceStorageKey } from "./vendorWorkspace.js";
+import { runTransaction, serverTimestamp } from "firebase/firestore";
+import { workspaceDoc as doc } from "./workspaceFirestore.js";
 import { applySalesReport, buildCardLadderRemovals } from './cardLadderSales.js';
 
 export function companionRequest(action, timeout = 4000) {
@@ -17,7 +19,7 @@ export function companionRequest(action, timeout = 4000) {
   });
 }
 
-export const autoSyncKey = uid => `rafchu-cardladder-auto:${uid}`;
+export const autoSyncKey = uid => workspaceStorageKey(`rafchu-cardladder-auto:${uid}`);
 
 export async function saveCardLadderReport(db, uid, report, bindings = {}, additions = {}, selectedHoldingIds = null, automatic = false, valueHoldingIds = [], options = {}) {
   if (options?.updateStickerPrices === true && automatic) throw new Error('Sticker price updates require manual review.');

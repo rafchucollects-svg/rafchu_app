@@ -8,11 +8,11 @@ import sys
 import time
 from urllib.parse import parse_qs
 
-from brand_settings import env
+from brand_settings import env, managed_workspace
 
 
-SERVICE = b'com.rafchu.register.tcggo.rapidapi'
-ACCOUNT = b'Rafchu Register'
+SERVICE = b'com.iida.register.tcggo.rapidapi' if managed_workspace() == 'iida' else b'com.rafchu.register.tcggo.rapidapi'
+ACCOUNT = b'Iida Register' if managed_workspace() == 'iida' else b'Rafchu Register'
 NOT_FOUND = -25300
 DUPLICATE = -25299
 

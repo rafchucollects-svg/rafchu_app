@@ -2,7 +2,8 @@ import { useEffect, useState, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PieChart, TrendingUp, ShoppingCart, Repeat, DollarSign } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
-import { collection as fsCollection, getDocs } from "firebase/firestore";
+import { getDocs } from "firebase/firestore";
+import { workspaceCollection as fsCollection } from "@/utils/workspaceFirestore";
 import { formatCurrency } from "@/utils/cardHelpers";
 
 /**

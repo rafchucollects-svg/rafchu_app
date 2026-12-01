@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollText, ArrowUpRight, ArrowDownLeft, ChevronDown, ChevronRight, DollarSign, Trash2, Edit2, Plus, X } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
-import { collection as fsCollection, query, orderBy, limit, getDocs, deleteDoc, doc, addDoc, setDoc } from "firebase/firestore";
+import { query, orderBy, limit, getDocs, deleteDoc, addDoc, setDoc } from "firebase/firestore";
+import { workspaceCollection as fsCollection, workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import { formatCurrency } from "@/utils/cardHelpers";
 
 /**

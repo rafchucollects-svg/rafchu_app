@@ -1,3 +1,4 @@
+import { isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { useMemo, useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -6,7 +7,8 @@ import { Store, Package, Search, LogIn, Award, MapPin, Sparkles, ChevronDown, X,
 import { useApp } from "@/contexts/AppContext";
 import { LoginModal } from "@/components/LoginModal";
 import { formatCurrency, computeItemMetrics, getConditionColorClass, convertCurrency, getConditionDisplayLabel } from "@/utils/cardHelpers";
-import { getDoc, doc } from "firebase/firestore";
+import { getDoc } from "firebase/firestore";
+import { workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import "./SharedInventory.css";
 
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
@@ -160,15 +162,15 @@ export function SharedInventory() {
     const loadInventory = async () => {
       try {
         const [profileSnap, inventorySnap] = await Promise.all([
-          getDoc(doc(db, "public_profiles", inventoryUserId)),
+          isIidaWorkspace() ? Promise.resolve(null) : getDoc(doc(db, "public_profiles", inventoryUserId)),
           getDoc(doc(db, "public_inventories", inventoryUserId)),
         ]);
         if (cancelled) return;
         if (!inventorySnap.exists() || !inventorySnap.data().shareEnabled) return;
 
         const data = inventorySnap.data();
-        const profile = profileSnap.exists() ? profileSnap.data() : {};
-        setVendorName(data.shareUsername || profile.username || profile.displayName || "Vendor");
+        const profile = profileSnap?.exists() ? profileSnap.data() : {};
+        setVendorName(data.shareUsername || (isIidaWorkspace() ? "Iida" : "") || profile.username || profile.displayName || "Vendor");
         setVendorPhoto(profile.photoURL || "");
         setVendorCountry(profile.country || "");
         setVendorRoundUpPrices(data.roundUp === true);

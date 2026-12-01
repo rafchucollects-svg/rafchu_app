@@ -16,6 +16,97 @@
     }
   ],
   "paths": {
+    "/api/v1/business/actions": {
+      "get": {
+        "operationId": "list_business_actions",
+        "x-keep-scope": "business:write",
+        "summary": "List the counter actions enabled for the named Instinct writer.",
+        "responses": {
+          "200": {
+            "description": "Registered result or supported action list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_business_action",
+        "x-keep-scope": "business:write",
+        "summary": "Post one regular Rafchu business action as Instinct, with the same validations as the counter.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "action",
+                  "payload"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "type": "string"
+                  },
+                  "payload": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registered result or supported action list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/capabilities": {
       "get": {
         "operationId": "get_capabilities",

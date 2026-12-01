@@ -1,4 +1,5 @@
-import { collection, doc, getDocs, getDoc, runTransaction, setDoc, serverTimestamp } from "firebase/firestore";
+import { getDocs, getDoc, runTransaction, setDoc, serverTimestamp } from "firebase/firestore";
+import { workspaceCollection as collection, workspaceDoc as doc } from "./workspaceFirestore.js";
 import { validateReview, planAutomaticReconciliation } from "./reconciliation.js";
 
 const entries = (db, name, uid) => collection(db, name, uid, "entries");

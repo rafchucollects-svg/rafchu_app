@@ -1,19 +1,10 @@
+import { isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { hasVendorAccess } from "@/utils/vendorAccess";
 import { saveItemChanges, mergeItemChanges } from "@/utils/inventoryStore";
 import { createContext, useContext, useState, useCallback, useEffect, useMemo } from "react";
 import {  onAuthStateChanged } from "firebase/auth";
-import {
-
-  doc,
-  onSnapshot,
-  getDoc,
-  collection as fsCollection,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-  runTransaction,
-} from "firebase/firestore";
+import { onSnapshot, getDoc, addDoc, updateDoc, deleteDoc, serverTimestamp, runTransaction } from "firebase/firestore";
+import { workspaceDoc as doc, workspaceCollection as fsCollection } from "@/utils/workspaceFirestore";
 import { useCommunityImages } from "@/hooks/useCommunityImages";
 import { initSetCatalog } from "@/utils/searchHelpers";
 import { toast } from "@/components/ui/Toaster";
@@ -152,6 +143,7 @@ export const AppProvider = ({ children, auth, db, authHandlers }) => {
   const [roundUpPrices, setRoundUpPrices] = useState(false);
   
   // Share state
+  const [iidaPreferences, setIidaPreferences] = useState({});
   const [shareEnabled, setShareEnabled] = useState(false);
   const [shareUsernameInput, setShareUsernameInput] = useState("");
   const [shareUsernameStored, setShareUsernameStored] = useState("");
@@ -227,7 +219,7 @@ export const AppProvider = ({ children, auth, db, authHandlers }) => {
     }
     
     // Determine collection based on current path
-    const isCollectorPath = !currentPath.includes('/vendor/');
+    const isCollectorPath = !isIidaWorkspace() && !currentPath.includes('/vendor/');
     
     // Vendor/default uses "collections" (existing data)
     // Collector uses "collector_collections" (new/separate)
@@ -263,6 +255,10 @@ export const AppProvider = ({ children, auth, db, authHandlers }) => {
           }
           
           // Load other metadata
+          if (isIidaWorkspace()) {
+            setIidaPreferences({ defaultTradePct: data.defaultTradePct ?? 90, defaultBuyPct: data.defaultBuyPct ?? 70 });
+            setSecondaryCurrency(data.secondaryCurrency || null);
+          }
           if (Array.isArray(data.history)) {
             setHistoryData(data.history);
           }
@@ -528,7 +524,7 @@ export const AppProvider = ({ children, auth, db, authHandlers }) => {
   const removeFromCollection = useCallback(async (entryId) => {
     if (!user || !db) return;
     try {
-      const isCollectorPath = !currentPath.includes('/vendor/');
+      const isCollectorPath = !isIidaWorkspace() && !currentPath.includes('/vendor/');
       const collectionName = isCollectorPath ? "collector_collections" : "collections";
       const ref = doc(db, collectionName, user.uid);
       const snap = await getDoc(ref);
@@ -545,7 +541,7 @@ export const AppProvider = ({ children, auth, db, authHandlers }) => {
   const updateCollectionItem = useCallback(async (entryId, updates) => {
     if (!user || !db) return;
     try {
-      const isCollectorPath = !currentPath.includes('/vendor/');
+      const isCollectorPath = !isIidaWorkspace() && !currentPath.includes('/vendor/');
       const collectionName = isCollectorPath ? "collector_collections" : "collections";
       const ref = doc(db, collectionName, user.uid);
       const snap = await getDoc(ref);
@@ -682,7 +678,8 @@ export const AppProvider = ({ children, auth, db, authHandlers }) => {
   const value = useMemo(() => ({
     // Auth
     user,
-    userProfile,
+    userProfile: isIidaWorkspace() && userProfile ? { ...userProfile, username: "Iida", displayName: "Iida",
+      defaultTradePct: 90, defaultBuyPct: 70, ...iidaPreferences } : userProfile,
     setUserProfile,
     needsOnboarding,
     setNeedsOnboarding,
@@ -812,7 +809,7 @@ export const AppProvider = ({ children, auth, db, authHandlers }) => {
     setHistoryRange,
   }), [
     // Auth
-    user, userProfile, needsOnboarding, authLoading, auth, db,
+    iidaPreferences, user, userProfile, needsOnboarding, authLoading, auth, db,
     // Navigation
     workspace, currentPath,
     // Card search

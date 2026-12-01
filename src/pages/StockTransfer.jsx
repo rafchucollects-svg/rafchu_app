@@ -1,6 +1,7 @@
 import { importStockReturn } from "@/utils/registerStockReturn";
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, orderBy, query } from "firebase/firestore";
+import { onSnapshot, orderBy, query } from "firebase/firestore";
+import { workspaceCollection as collection } from "@/utils/workspaceFirestore";
 import { Link } from "react-router-dom";
 import { useApp } from "@/contexts/AppContext";
 import { Button } from "@/components/ui/button";

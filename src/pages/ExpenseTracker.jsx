@@ -647,6 +647,7 @@ function ExpenseForm({ expense, onSave, onClose, uploadReceipt, scanReceipt }) {
     paymentMethod: expense?.paymentMethod || "Cash",
     notes: expense?.notes || "",
     receiptUrl: expense?.receiptUrl || null,
+    receiptStoragePath: expense?.receiptStoragePath || null,
     ocrData: expense?.ocrData || null,
     settlementStatus: expense?.settlementStatus || "unsettled",
   });
@@ -716,14 +717,12 @@ function ExpenseForm({ expense, onSave, onClose, uploadReceipt, scanReceipt }) {
         setForm((prev) => ({ ...prev, receiptUrl: result.downloadUrl, receiptStoragePath: result.storagePath }));
         setReceiptFile(null);
         setUploading(false);
+      } else if (form.receiptStoragePath) {
+        storagePath = form.receiptStoragePath;
       } else {
-        const urlPath = form.receiptUrl;
-        const match = urlPath.match(/expense_receipts%2F[^?]+/);
-        if (match) {
-          storagePath = decodeURIComponent(match[0]);
-        } else {
-          throw new Error("Cannot determine storage path from existing receipt URL.");
-        }
+        const match = new URL(form.receiptUrl).pathname.match(/\/o\/(.+)$/);
+        if (!match) throw new Error("Cannot determine storage path from existing receipt URL.");
+        storagePath = decodeURIComponent(match[1]);
       }
 
       const ocrResult = await scanReceipt(storagePath);

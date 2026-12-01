@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { User as UserIcon, Store, Settings, Instagram, Youtube, Upload, Camera, CheckCircle, XCircle, X } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { SUPPORTED_CURRENCIES } from "@/utils/cardHelpers";
-import { setDoc, doc } from "firebase/firestore";
+import { setDoc } from "firebase/firestore";
+import { workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { toast } from "@/components/ui/Toaster";
 

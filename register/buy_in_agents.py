@@ -18,8 +18,8 @@ CREATE_SCOPE = 'buyins:create'
 TICKET_SCOPE = 'tickets:create'
 TICKET_PERMISSIONS = {'set_ticket_creation': TICKET_SCOPE, 'set_ticket_read': 'tickets:read',
                       'set_ticket_update': 'tickets:update'}
-PERMISSION_ACTIONS = {'set_quote_creation': CREATE_SCOPE, **TICKET_PERMISSIONS}
-SCOPE_GROUPS = (('inventory:read',), ('events:read',), SCOPES,
+PERMISSION_ACTIONS = {'set_quote_creation': CREATE_SCOPE, 'set_business_writer': 'business:write', **TICKET_PERMISSIONS}
+SCOPE_GROUPS = (('business:write',), ('inventory:read',), ('events:read',), SCOPES,
                 (CREATE_SCOPE,), ('pricing:read', 'pricing:submit'), ('inventory:receive',),
                 *((scope,) for scope in TICKET_PERMISSIONS.values()))
 MAX_IDENTITIES = 64
@@ -162,6 +162,8 @@ def change(db, owner, payload, *, can_manage_tickets=False):
             scopes = json.dumps(_personal_scopes(payload['scopes']))
         except ValueError as exc:
             raise accounts.AppError(400, str(exc)) from None
+    if (action == 'set_business_writer' or (issuing and personal and 'business:write' in payload['scopes'])) and ident != 'assistant:instinct':
+        raise accounts.AppError(403, 'Only the named Instinct credential can hold the full business writer permission.')
     if not issuing and (type(payload['revision']) is not int or not 0 < payload['revision'] <= 2**53-1):
         raise accounts.AppError(400, 'Supply the current agent revision.')
     with (nullcontext() if db.in_transaction else accounts.transaction(db)):

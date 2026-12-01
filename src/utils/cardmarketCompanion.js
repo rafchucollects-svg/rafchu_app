@@ -1,4 +1,5 @@
-import { doc, runTransaction } from 'firebase/firestore';
+import { runTransaction } from "firebase/firestore";
+import { workspaceDoc as doc } from "./workspaceFirestore.js";
 import { applyCardmarketCaptures, cardmarketInventoryKey, createCardmarketBinding } from './cardmarketSync';
 
 export function cardmarketRequest(action, tasks, timeout = 5000) {

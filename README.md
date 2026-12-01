@@ -11,6 +11,12 @@ A React/Vite app for Pokémon card search, collections, vendor inventory, deals,
 
 Before pushing or deploying, check `gh auth status` and `firebase login:list`. Use `gh auth switch --user rafchucollects-svg` for this repository. Never use the Supercell GitHub account.
 
+## Rafchu and Iida
+
+The verified Rafchu owner can switch between **Rafchu** and **Iida** above the vendor tools. The same login manages separate stock, checkouts, expenses, taxes, receipts and tills. Iida opens at `/w/iida/vendor/inventory`. Existing Rafchu records keep their original locations.
+
+Open **Vendor → Shop register → Configure Instinct for Rafchu and Iida**, or `/vendor/instinct`. **Create connection token** displays the one-time bearer, MCP server URL and OpenAPI URL. Give those details to your Instinct. Each business request selects one workspace. **Replace token** invalidates the previous credential. **Revoke access** takes effect across both inventories.
+
 ## Vendor counter and register
 
 Open **Vendor → Deal calculator** to price a buy-in, photograph a card, confirm its printing, and negotiate a cash purchase or trade. The review shows stock, settlement direction and how the agreed amount is allocated across the incoming copies. **Counter checkout** keeps a basket on the signed-in user's browser and records completed sales in the existing inventory and transaction ledgers. **Stock control** assigns shelf locations, prints QR labels and records physical counts. **Till close** records a dated count for each currency against the transaction log.

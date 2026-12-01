@@ -4,22 +4,24 @@ import {
   sharedRegisterOrigin,
   readRegisterOrigin,
   saveRegisterOrigin,
-  LOCAL_REGISTER,
+  localRegisterOrigin,
 } from "@/utils/registerAddress";
+import { canManageIida, isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { Link } from "react-router-dom";
 import { Download, ExternalLink, PackageOpen } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
 export function ShopRegister() {
   const { user } = useApp();
-  return user ? <RegisterLinks key={user.uid} uid={user.uid} /> : null;
+  return user ? <RegisterLinks key={user.uid} uid={user.uid} canConfigureInstinct={canManageIida(user)} /> : null;
 }
 
-function RegisterLinks({ uid }) {
+function RegisterLinks({ uid, canConfigureInstinct }) {
   const [origin, setOrigin] = useState(() => readRegisterOrigin(uid));
   const [input, setInput] = useState(origin);
   const [message, setMessage] = useState("");
-  const address = origin || LOCAL_REGISTER;
+  const iida = isIidaWorkspace();
+  const address = origin || localRegisterOrigin();
   function save(value) {
     let next;
     try {
@@ -38,19 +40,20 @@ function RegisterLinks({ uid }) {
   return (
     <main className="mx-auto max-w-3xl space-y-5 p-4 md:p-6">
       <header>
-        <h1 className="text-2xl font-bold">Shop register</h1>
+        <h1 className="text-2xl font-bold">{iida ? "Iida’s shop register" : "Shop register"}</h1>
         <p className="mt-2 text-muted-foreground">
-          Run Rafchu’s shop counter locally or on your own shared server. Each register keeps its own stock,
+          Run {iida ? "Iida’s" : "Rafchu’s"} shop counter locally or on your own shared server. Each register keeps its own stock,
           tills, receipts and staff logins.
         </p>
       </header>
+      {canConfigureInstinct && <Link className="inline-flex min-h-11 items-center font-semibold text-primary underline" to="/vendor/instinct">Configure Instinct for Rafchu and Iida</Link>}
       <Card>
         <CardContent className="space-y-4 p-5">
           <h2 className="text-lg font-semibold">Open your register</h2>
           {!origin && (
             <p className="text-sm">
               Download and extract the register on your Mac, then open{" "}
-              <strong>Start Rafchu Register.command</strong>. Create your owner login the first time. Keep
+              <strong>{iida ? "Start Iida Register.command" : "Start Rafchu Register.command"}</strong>. {iida ? "Use the same Rafchu Register owner login." : "Create your owner login the first time."} Keep
               the launcher open during the shift.
             </p>
           )}

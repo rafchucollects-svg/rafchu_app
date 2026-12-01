@@ -1,17 +1,9 @@
+import { workspaceFilePath } from "@/utils/vendorWorkspace";
+import { isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { hasVendorAccess } from "@/utils/vendorAccess";
 import { createContext, useContext, useState, useCallback, useEffect } from "react";
-import {
-  doc,
-  setDoc,
-  getDoc,
-  collection as fsCollection,
-  addDoc,
-  getDocs,
-  deleteDoc,
-  updateDoc,
-  query,
-  orderBy,
-} from "firebase/firestore";
+import { setDoc, getDoc, addDoc, getDocs, deleteDoc, updateDoc, query, orderBy } from "firebase/firestore";
+import { workspaceDoc as doc, workspaceCollection as fsCollection } from "@/utils/workspaceFirestore";
 import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { useApp } from "./AppContext";
@@ -762,7 +754,7 @@ export function ExpenseProvider({ children }) {
         if (storagePath) {
           try {
             const storage = getStorage();
-            const receiptRef = ref(storage, storagePath);
+            const receiptRef = ref(storage, workspaceFilePath(storagePath, user.uid));
             await deleteObject(receiptRef);
           } catch {
             // Receipt file may already be deleted
@@ -801,10 +793,10 @@ export function ExpenseProvider({ children }) {
       if (!user || !file) return null;
       const storage = getStorage();
       const path = `expense_receipts/${user.uid}/${Date.now()}_${file.name}`;
-      const storageRef = ref(storage, path);
+      const storageRef = ref(storage, workspaceFilePath(path, user.uid));
       await uploadBytes(storageRef, file);
       const downloadUrl = await getDownloadURL(storageRef);
-      return { downloadUrl, storagePath: path };
+      return { downloadUrl, storagePath: storageRef.fullPath };
     },
     [user]
   );
@@ -814,7 +806,7 @@ export function ExpenseProvider({ children }) {
       if (!user) return null;
       try {
         const functions = getFunctions();
-        const parseReceiptFn = httpsCallable(functions, "parseReceipt");
+        const parseReceiptFn = httpsCallable(functions, isIidaWorkspace() ? "parseIidaReceipt" : "parseReceipt");
         const result = await parseReceiptFn({
           storagePath,
           corrections: corrections.length > 0 ? corrections : undefined,

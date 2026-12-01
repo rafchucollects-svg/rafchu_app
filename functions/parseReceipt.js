@@ -64,9 +64,13 @@ Adapt your suggestions to match the user's preferred style and vocabulary shown 
   return prompt;
 }
 
-exports.parseReceipt = functions
-  .runWith({ secrets: ["GEMINI_KEY"] })
-  .https.onCall(async (data, context) => {
+function receiptParser(workspace) {
+  return functions.runWith({ secrets: ["GEMINI_KEY"] }).https.onCall((data, context) =>
+    parseReceipt(data, context, workspace)
+  );
+}
+
+async function parseReceipt(data, context, workspace) {
   if (!context.auth) {
     throw new functions.https.HttpsError(
       "unauthenticated",
@@ -83,7 +87,13 @@ exports.parseReceipt = functions
   }
 
   const uid = context.auth.uid;
-  if (!storagePath.startsWith(`expense_receipts/${uid}/`)) {
+  const isIida = workspace === "iida";
+  if (isIida && (context.auth.token?.email !== "rafchucollects@gmail.com" ||
+      context.auth.token?.email_verified !== true)) {
+    throw new functions.https.HttpsError("permission-denied", "Sign in as the owner of the Iida workspace.");
+  }
+  const prefix = isIida ? `iida_workspaces/${uid}/expense_receipts/${uid}/` : `expense_receipts/${uid}/`;
+  if (typeof storagePath !== "string" || !storagePath.startsWith(prefix) || storagePath.length === prefix.length) {
     throw new functions.https.HttpsError(
       "permission-denied",
       "You can only parse your own receipts."
@@ -150,4 +160,7 @@ exports.parseReceipt = functions
       "Failed to process receipt image."
     );
   }
-});
+}
+
+exports.parseReceipt = receiptParser("rafchu");
+exports.parseIidaReceipt = receiptParser("iida");

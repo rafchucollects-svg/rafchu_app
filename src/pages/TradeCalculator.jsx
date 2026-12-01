@@ -1,3 +1,4 @@
+import { isIidaWorkspace, workspaceOfferLink, workspaceStorageKey } from "@/utils/vendorWorkspace";
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,8 @@ import { useApp } from "@/contexts/AppContext";
 import { ConditionSelect } from "@/components/CardComponents";
 import { GradingBadge } from "@/components/GradingCompanyLogo";
 import { computeTcgPrice, getCardmarketAvg, getCardmarketLowest, formatCurrency, recordTransaction, computeItemMetrics, convertCurrency, getConditionDisplayLabel } from "@/utils/cardHelpers";
-import { collection, addDoc, doc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
+import { addDoc, setDoc, getDoc, onSnapshot } from "firebase/firestore";
+import { workspaceCollection as collection, workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import { toast } from "@/components/ui/Toaster";
 
 /**
@@ -97,7 +99,7 @@ export function TradeCalculator() {
     } catch (error) {
       console.error("Failed to save pending deals to Firestore:", error);
       // Fallback to localStorage
-      localStorage.setItem(`trade_pending_${user.uid}`, JSON.stringify(deals));
+      localStorage.setItem(workspaceStorageKey(`trade_pending_${user.uid}`), JSON.stringify(deals));
     }
   }, [user, db]);
 
@@ -119,7 +121,7 @@ export function TradeCalculator() {
       console.error("Failed to load pending deals:", error);
       // Fallback to localStorage if Firestore fails
       try {
-        const saved = localStorage.getItem(`trade_pending_${user.uid}`);
+        const saved = localStorage.getItem(workspaceStorageKey(`trade_pending_${user.uid}`));
         if (saved) {
           setPendingDeals(JSON.parse(saved));
         }
@@ -896,7 +898,7 @@ export function TradeCalculator() {
     const selectedItems = tradeItems.filter(it => selectedIds.has(it.id));
     if (selectedItems.length === 0) return "";
     
-    const vendorName = userProfile?.username || userProfile?.displayName || "Vendor";
+    const vendorName = isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Vendor";
     let summary = `🔄 Trade Offer from ${vendorName}\n`;
     summary += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
     summary += `📦 Cards in this offer (${selectedItems.length}):\n\n`;
@@ -978,7 +980,7 @@ export function TradeCalculator() {
       // Save to Firestore
       const tradeOffer = {
         vendorId: user.uid,
-        vendorName: userProfile?.username || userProfile?.displayName || "Vendor",
+        vendorName: isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Vendor",
         vendorAvatar: userProfile?.photoURL || null,
         items: shareItems,
         totalValue: selectedTotals.finalValue,
@@ -989,7 +991,7 @@ export function TradeCalculator() {
       };
       
       const docRef = await addDoc(collection(db, "tradeOffers"), tradeOffer);
-      const link = `${window.location.origin}/trade-offer?id=${docRef.id}`;
+      const link = workspaceOfferLink(window.location.origin, docRef.id, user.uid);
       setShareLink(link);
       
     } catch (err) {
@@ -1034,7 +1036,7 @@ export function TradeCalculator() {
 
   const generateTextSummaryForItems = useCallback((items) => {
     if (items.length === 0) return "";
-    const vendorName = userProfile?.username || userProfile?.displayName || "Vendor";
+    const vendorName = isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Vendor";
     let summary = `🔄 Trade Offer from ${vendorName}\n`;
     summary += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
     summary += `📦 Cards in this offer (${items.length}):\n\n`;
@@ -1096,14 +1098,14 @@ export function TradeCalculator() {
       });
       const tradeOffer = {
         vendorId: user.uid,
-        vendorName: userProfile?.username || userProfile?.displayName || "Vendor",
+        vendorName: isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Vendor",
         vendorAvatar: userProfile?.photoURL || null,
         items: shareItems, totalValue, currency,
         secondaryCurrency: secondaryCurrency || null,
         createdAt: Date.now(), expiresAt: Date.now() + (24 * 60 * 60 * 1000),
       };
       const docRef = await addDoc(collection(db, "tradeOffers"), tradeOffer);
-      const link = `${window.location.origin}/trade-offer?id=${docRef.id}`;
+      const link = workspaceOfferLink(window.location.origin, docRef.id, user.uid);
       setSplitShareLinks(prev => ({ ...prev, [pct]: link }));
     } catch (_err) {
       toast.error("Failed to generate share link.");

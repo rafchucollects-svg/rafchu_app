@@ -1,17 +1,8 @@
+import { workspaceFilePath } from "@/utils/vendorWorkspace";
 import { hasVendorAccess } from "@/utils/vendorAccess";
 import { createContext, useContext, useState, useCallback, useEffect } from "react";
-import {
-  doc,
-  getDoc,
-  setDoc,
-  collection as fsCollection,
-  addDoc,
-  getDocs,
-  deleteDoc,
-  updateDoc,
-  query,
-  orderBy,
-} from "firebase/firestore";
+import { getDoc, setDoc, addDoc, getDocs, deleteDoc, updateDoc, query, orderBy } from "firebase/firestore";
+import { workspaceDoc as doc, workspaceCollection as fsCollection } from "@/utils/workspaceFirestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useApp } from "./AppContext";
 import { fetchECBRates, generatePurchaseId, convertToEUR, FINLAND_MILEAGE_RATE } from "@/utils/taxCore";
@@ -220,7 +211,7 @@ export function TaxProvider({ children }) {
       if (!user || !file) return null;
       const storage = getStorage();
       const path = `tax_receipts/${user.uid}/${purchaseEntryId}/${Date.now()}_${file.name}`;
-      const storageRef = ref(storage, path);
+      const storageRef = ref(storage, workspaceFilePath(path, user.uid));
       await uploadBytes(storageRef, file);
       return getDownloadURL(storageRef);
     },

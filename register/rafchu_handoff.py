@@ -43,6 +43,9 @@ def _validate(db, operator, payload):
     target = register_id(db)
     if not isinstance(payload, dict) or payload.get('format') != FORMAT or payload.get('registerId') != target:
         raise ledger.LedgerError('Select the Rafchu transfer addressed to this register.')
+    marker = db.execute('SELECT name FROM companion_workspace').fetchone() if db.execute("SELECT 1 FROM sqlite_master WHERE name='companion_workspace'").fetchone() else None
+    if payload.get('workspace', 'rafchu') != (marker[0] if marker else 'rafchu'):
+        raise ledger.LedgerError('Open the register for the workspace that exported this stock.', 409)
     transfer_id = payload.get('transferId')
     secret = payload.get('proofKey')
     if not isinstance(transfer_id, str) or not re.fullmatch(r'[0-9a-f-]{36}', transfer_id):

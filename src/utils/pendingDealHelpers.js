@@ -1,3 +1,4 @@
+import { workspaceStorageKey } from "./vendorWorkspace.js";
 function stableHash(value) {
   const input = String(value || "");
   let hash = 2166136261;
@@ -89,8 +90,8 @@ export function readPendingDealsFromStorage(storage, uid) {
   };
 
   return {
-    buyDeals: read(`buy_pending_${uid}`),
-    tradeDeals: read(`trade_pending_${uid}`),
+    buyDeals: read(workspaceStorageKey(`buy_pending_${uid}`)),
+    tradeDeals: read(workspaceStorageKey(`trade_pending_${uid}`)),
   };
 }
 

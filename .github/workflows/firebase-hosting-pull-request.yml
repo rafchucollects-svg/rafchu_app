@@ -25,7 +25,7 @@ jobs:
       - run: npm --prefix functions ci
       - run: npm run lint
       - run: npm test && npm --prefix functions test && npm run test:register
-      - run: npx --yes --package firebase-tools@15.29.0 firebase emulators:exec --only firestore --project demo-rafchu-review 'node --test tests/firestore.rules.test.mjs && npm run test:vendor-records'
+      - run: npm run test:rules
       - run: npm run build
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:

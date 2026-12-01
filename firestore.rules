@@ -15,7 +15,7 @@ service cloud.firestore {
     // remove the email branch entirely (see TODO below).
     // ------------------------------------------------------------------
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.uid != "rafchu-agent-instinct-v1";
     }
     function isAdmin() {
       return isSignedIn() && (
@@ -26,6 +26,35 @@ service cloud.firestore {
     }
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isInstinctBusinessEditor(uid, workspace) {
+      return request.auth != null && request.auth.uid == "rafchu-agent-instinct-v1" &&
+        exists(/databases/$(database)/documents/rafchu_agent_grants/instinct) &&
+        get(/databases/$(database)/documents/rafchu_agent_grants/instinct).data.active == true &&
+        get(/databases/$(database)/documents/rafchu_agent_grants/instinct).data.agentUid == request.auth.uid &&
+        get(/databases/$(database)/documents/rafchu_agent_grants/instinct).data.ownerUid == uid &&
+        workspace in get(/databases/$(database)/documents/rafchu_agent_grants/instinct).data.workspaces;
+    }
+    function rafchuEditor(uid) { return isOwner(uid) || isInstinctBusinessEditor(uid, 'rafchu'); }
+    function managesIida(uid) {
+      return isOwner(uid) && request.auth.token.email == 'rafchucollects@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+    function publishedByAgent(uid, workspace) {
+      let key = request.resource.data.get('_agentPublishRequest', '');
+      let audit = /databases/$(database)/documents/rafchu_agent_operations/$(workspace)/entries/$(key);
+      return isInstinctBusinessEditor(uid, workspace) &&
+        key is string && key.matches('[A-Za-z0-9][A-Za-z0-9_.:-]{7,120}') &&
+        getAfter(audit).data.operation == 'publish' && getAfter(audit).data.createdAt == request.time &&
+        getAfter(audit).data.actor == 'instinct' && getAfter(audit).data.workspace == workspace;
+    }
+    function sameSharingOnCreate() {
+      return request.resource.data.get('shareEnabled', false) == false &&
+        !request.resource.data.keys().hasAny(['shareUsername', 'shareOwnerTitle', '_agentPublishRequest']);
+    }
+    function sameSharingOnUpdate() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['shareEnabled', 'shareUsername', 'shareOwnerTitle', '_agentPublishRequest']);
     }
 
     // Admins collection — who is an admin.
@@ -42,6 +71,13 @@ service cloud.firestore {
     // privileged fields. `isAdmin` (used by admin UI + storage rules) and
     // `vendorAccess` (the subscription object) can only be set by an admin.
     match /users/{userId} {
+      // The delegated actor can edit existing display and pricing preferences only.
+      allow get: if isInstinctBusinessEditor(userId, 'rafchu');
+      allow update: if isInstinctBusinessEditor(userId, 'rafchu') &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username','displayName','photoURL','country','businessName','bio','socialLinks','defaultTradePct','defaultBuyPct','_agentPublishRequest']) &&
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['defaultTradePct','defaultBuyPct']) ||
+          publishedByAgent(userId,'rafchu'));
+
       allow read: if isOwner(userId) || isAdmin();
       allow create: if (isOwner(userId)
                         && !request.resource.data.keys().hasAny(['isAdmin', 'vendorAccess']))
@@ -54,21 +90,33 @@ service cloud.firestore {
 
     // Vendor inventory collections owned by each authenticated user.
     match /collections/{userId} {
-      allow read: if isOwner(userId) || isAdmin();
+      allow read: if rafchuEditor(userId) || isAdmin();
       allow write: if isOwner(userId);
+
+      allow create: if isInstinctBusinessEditor(userId, 'rafchu') && (sameSharingOnCreate() || publishedByAgent(userId,'rafchu'));
+      allow update: if isInstinctBusinessEditor(userId, 'rafchu') && (sameSharingOnUpdate() || publishedByAgent(userId,'rafchu'));
+      allow delete: if isInstinctBusinessEditor(userId, 'rafchu');
     }
 
     // Collector collections owned by each authenticated user.
     match /collector_collections/{userId} {
-      allow read: if isOwner(userId);
+      allow read: if rafchuEditor(userId);
       allow write: if isOwner(userId);
+
+      allow create: if isInstinctBusinessEditor(userId, 'rafchu') && (sameSharingOnCreate() || publishedByAgent(userId,'rafchu'));
+      allow update: if isInstinctBusinessEditor(userId, 'rafchu') && (sameSharingOnUpdate() || publishedByAgent(userId,'rafchu'));
+      allow delete: if isInstinctBusinessEditor(userId, 'rafchu');
     }
 
     // Collector wishlists owned by each authenticated user.
     match /collector_wishlists/{userId} {
       // Wishlists are readable by authenticated users (for insights)
-      allow read: if isOwner(userId);
+      allow read: if rafchuEditor(userId);
       allow write: if isOwner(userId);
+
+      allow create: if isInstinctBusinessEditor(userId, 'rafchu') && (sameSharingOnCreate() || publishedByAgent(userId,'rafchu'));
+      allow update: if isInstinctBusinessEditor(userId, 'rafchu') && (sameSharingOnUpdate() || publishedByAgent(userId,'rafchu'));
+      allow delete: if isInstinctBusinessEditor(userId, 'rafchu');
     }
 
     // Conversations between users.
@@ -154,28 +202,31 @@ service cloud.firestore {
         request.auth.uid == resource.data.userId;
       allow create: if isSignedIn() &&
         request.auth.uid == request.resource.data.userId;
+
+      allow read: if isInstinctBusinessEditor(resource.data.userId, 'rafchu');
+      allow create: if isInstinctBusinessEditor(request.resource.data.userId, 'rafchu');
     }
 
     // Transaction Log - subcollection for vendor transaction history
     match /transactions/{userId}/entries/{entryId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && !('reconciliationId' in request.resource.data);
-      allow update: if isOwner(userId) && !('reconciliationId' in resource.data) && (
+      allow read: if rafchuEditor(userId);
+      allow create: if rafchuEditor(userId) && !('reconciliationId' in request.resource.data);
+      allow update: if rafchuEditor(userId) && !('reconciliationId' in resource.data) && (
         !('reconciliationId' in request.resource.data) ||
         entryId in getAfter(/databases/$(database)/documents/reconciliations/$(userId)/entries/$(request.resource.data.reconciliationId)).data.transactionIds
       );
-      allow delete: if isOwner(userId) && !('reconciliationId' in resource.data);
+      allow delete: if rafchuEditor(userId) && !('reconciliationId' in resource.data);
     }
 
     // Owner-private source evidence and append-only review history.
     match /reconciliation_sources/{userId}/entries/{entryId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && request.resource.data.id == entryId
+      allow read: if rafchuEditor(userId);
+      allow create: if rafchuEditor(userId) && request.resource.data.id == entryId
         && request.resource.data.importedAt == request.time;
     }
     match /reconciliations/{userId}/entries/{entryId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId)
+      allow read: if rafchuEditor(userId);
+      allow create: if rafchuEditor(userId)
         && request.resource.data.reviewer == userId
         && request.resource.data.status == 'finalized'
         && request.resource.data.createdAt == request.time
@@ -184,17 +235,17 @@ service cloud.firestore {
         && request.resource.data.transactionIds.size() <= 8;
     }
     match /reconciliation_claims/{userId}/entries/{entryId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && request.resource.data.createdAt == request.time
+      allow read: if rafchuEditor(userId);
+      allow create: if rafchuEditor(userId) && request.resource.data.createdAt == request.time
         && entryId in getAfter(/databases/$(database)/documents/reconciliations/$(userId)/entries/$(request.resource.data.reconciliationId)).data.sourceIds;
     }
     match /reconciliation_drafts/{userId}/entries/{entryId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Inventory Snapshots - subcollection for vendor inventory snapshots
     match /inventory_snapshots/{userId}/snapshots/{snapshotId} {
-      allow read, write, delete: if isOwner(userId);
+      allow read, write, delete: if rafchuEditor(userId);
     }
 
     // Vendor Access Requests - users can create and read their own, admins can read/update all
@@ -257,6 +308,10 @@ service cloud.firestore {
 
     // Trade Offers - Shareable trade offer links
     match /tradeOffers/{offerId} {
+      allow create: if publishedByAgent(request.resource.data.vendorId, 'rafchu');
+      allow update: if resource.data.vendorId == request.resource.data.vendorId && publishedByAgent(resource.data.vendorId, 'rafchu');
+      allow delete: if isInstinctBusinessEditor(resource.data.vendorId, 'rafchu');
+
       // Public read so shared links work for anyone
       allow read: if true;
 
@@ -272,7 +327,7 @@ service cloud.firestore {
     // Pending Deals - Synced across devices for trade/buy calculators
     match /pendingDeals/{userId} {
       // Only owner can read/write their pending deals
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Card Database Cache - public card metadata used by the public search UI;
@@ -302,68 +357,68 @@ service cloud.firestore {
 
     // Expenses - subcollection for business expense tracking
     match /expenses/{userId}/entries/{entryId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Expense Preferences - OCR correction history for learning
     match /expense_preferences/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Expense Shows - subcollection for show schedule and per diems
     match /expense_shows/{userId}/entries/{showId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Expense Payouts - subcollection for reimbursement payout records
     match /expense_payouts/{userId}/entries/{payoutId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Expense Recurring - subcollection for recurring expense schedules
     // (e.g. monthly rent, subscriptions). Auto-posts into /expenses on due date.
     match /expense_recurring/{userId}/entries/{recurringId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Tax Config - per-user tax settings
     match /tax_config/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Tax Purchases - subcollection for purchase diary
     match /tax_purchases/{userId}/entries/{entryId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Tax Shareholder - subcollection for shareholder loan ledger
     match /tax_shareholder/{userId}/entries/{entryId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Bank Transactions - subcollection for Wise CSV imports
     match /bank_transactions/{userId}/entries/{entryId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Bill of Sale - subcollection for signed kauppakirja metadata
     match /bill_of_sale/{userId}/entries/{entryId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Other Revenue - subcollection for non-card income journal
     match /other_revenue/{userId}/entries/{entryId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Consignors - registry of people who consign inventory to the vendor
     match /consignors/{userId}/entries/{consignorId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Consignor Payouts - ledger of payouts made to consignors
     match /consignor_payouts/{userId}/entries/{payoutId} {
-      allow read, write: if isOwner(userId);
+      allow read, write: if rafchuEditor(userId);
     }
 
     // Read models contain allowlisted display data only; functions are writers.
@@ -381,31 +436,130 @@ service cloud.firestore {
     }
     match /public_vendor_stats/{uid} { allow read: if true; }
     match /public_wishlist_counts/{key} { allow read: if isSignedIn(); }
-    match /tax_loss_carry/{uid}/years/{id} { allow read, write: if isOwner(uid); }
-    match /tax_mileage/{uid}/trips/{id} { allow read, write: if isOwner(uid); }
-    match /tax_benefits/{uid}/entries/{id} { allow read, write: if isOwner(uid); }
+    match /tax_loss_carry/{uid}/years/{id} { allow read, write: if rafchuEditor(uid); }
+    match /tax_mileage/{uid}/trips/{id} { allow read, write: if rafchuEditor(uid); }
+    match /tax_benefits/{uid}/entries/{id} { allow read, write: if rafchuEditor(uid); }
     match /collections/{uid}/stockControl/{id} {
-      allow read: if isOwner(uid);
-      allow create: if isOwner(uid) && (id == 'locations' || request.resource.data.kind in ['move', 'stocktake']);
-      allow update: if isOwner(uid) && (id == 'locations' ||
+      allow read: if rafchuEditor(uid);
+      allow create: if rafchuEditor(uid) && (id == 'locations' || request.resource.data.kind in ['move', 'stocktake']);
+      allow update: if rafchuEditor(uid) && (id == 'locations' ||
         (resource.data.kind == 'stocktake' && resource.data.status == 'open' && (
           (request.resource.data.status == 'open'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['observations', 'revision'])) ||
           (request.resource.data.status == 'closed' &&
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closing', 'status', 'closedAt'])))));
     }
-    match /collections/{uid}/tillCloses/{id} { allow read, create: if isOwner(uid); }
+    match /collections/{uid}/tillCloses/{id} { allow read, create: if rafchuEditor(uid); }
     match /collections/{uid}/registerTransfers/{id} {
-      allow read, create: if isOwner(uid);
-      allow update: if isOwner(uid) && resource.data.status == 'dispatched'
+      allow read, create: if rafchuEditor(uid);
+      allow update: if rafchuEditor(uid) && resource.data.status == 'dispatched'
         && ((request.resource.data.status == 'cancelled'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']))
         || (request.resource.data.status == 'received'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'receivedAt', 'registerUnits'])));
     }
-    match /collections/{uid}/registerReceipts/{id} { allow read, create: if isOwner(uid); }
-    match /collections/{uid}/trash/{id} { allow read, write: if isOwner(uid); }
-    match /collector_collections/{uid}/trash/{id} { allow read, write: if isOwner(uid); }
+    match /collections/{uid}/registerReceipts/{id} { allow read, create: if rafchuEditor(uid); }
+    match /collections/{uid}/trash/{id} { allow read, write: if rafchuEditor(uid); }
+    match /collector_collections/{uid}/trash/{id} { allow read, write: if rafchuEditor(uid); }
+
+    match /iida_workspaces/{manager} {
+      function editIida(uid) {
+        return manager == uid && (managesIida(uid) || isInstinctBusinessEditor(uid, 'iida'));
+      }
+      match /{kind}/{uid} {
+        allow read: if kind in ['collections','collector_collections','collector_wishlists'] && editIida(uid);
+        allow write: if kind in ['collections','collector_collections','collector_wishlists'] && manager == uid && managesIida(uid);
+        allow create: if kind in ['collections','collector_collections','collector_wishlists'] && manager == uid && isInstinctBusinessEditor(uid,'iida') && (sameSharingOnCreate() || publishedByAgent(uid,'iida'));
+        allow update: if kind in ['collections','collector_collections','collector_wishlists'] && manager == uid && isInstinctBusinessEditor(uid,'iida') && (sameSharingOnUpdate() || publishedByAgent(uid,'iida'));
+        allow delete: if kind in ['collections','collector_collections','collector_wishlists'] && manager == uid && isInstinctBusinessEditor(uid,'iida');
+        allow read, write: if kind in ['pendingDeals','tax_config','expense_preferences'] && editIida(uid);
+      }
+      match /{kind}/{uid}/entries/{entry} {
+        allow read, write: if kind in ['reconciliation_drafts','expenses','expense_shows','expense_payouts','expense_recurring','tax_purchases','tax_shareholder','tax_benefits','bank_transactions','bill_of_sale','other_revenue','consignors','consignor_payouts']
+          && editIida(uid);
+      }
+      match /inventory_snapshots/{uid}/snapshots/{entry} { allow read, write: if editIida(uid); }
+      match /tax_loss_carry/{uid}/years/{entry} { allow read, write: if editIida(uid); }
+      match /tax_mileage/{uid}/trips/{entry} { allow read, write: if editIida(uid); }
+      match /{kind}/{uid}/trash/{entry} {
+        allow read, write: if kind in ['collections','collector_collections'] && editIida(uid);
+      }
+      match /vendor_transactions/{id} {
+        allow read: if editIida(manager) && resource.data.userId == manager;
+        allow create: if editIida(manager) && request.resource.data.userId == manager;
+      }
+      match /tradeOffers/{id} {
+        allow create: if request.resource.data.vendorId == manager && publishedByAgent(manager,'iida');
+        allow update: if request.resource.data.vendorId == manager && resource.data.vendorId == manager && publishedByAgent(manager,'iida');
+        allow delete: if resource.data.vendorId == manager && isInstinctBusinessEditor(manager,'iida');
+        allow get: if true;
+        allow list: if editIida(manager) && resource.data.vendorId == manager;
+        allow create: if managesIida(manager) && request.resource.data.vendorId == manager;
+        allow update, delete: if managesIida(manager) && resource.data.vendorId == manager;
+      }
+      match /public_inventories/{uid} {
+        allow get: if uid == manager && get(/databases/$(database)/documents/iida_workspaces/$(manager)/collections/$(uid)).data.shareEnabled == true;
+      }
+      match /transactions/{userId}/entries/{entryId} {
+        allow read: if editIida(userId);
+        allow create: if editIida(userId) && !('reconciliationId' in request.resource.data);
+        allow update: if editIida(userId) && !('reconciliationId' in resource.data) && (
+          !('reconciliationId' in request.resource.data) ||
+          entryId in getAfter(/databases/$(database)/documents/iida_workspaces/$(manager)/reconciliations/$(userId)/entries/$(request.resource.data.reconciliationId)).data.transactionIds
+        );
+        allow delete: if editIida(userId) && !('reconciliationId' in resource.data);
+      }
+      match /reconciliation_sources/{userId}/entries/{entryId} {
+        allow read: if editIida(userId);
+        allow create: if editIida(userId) && request.resource.data.id == entryId
+          && request.resource.data.importedAt == request.time;
+      }
+      match /reconciliations/{userId}/entries/{entryId} {
+        allow read: if editIida(userId);
+        allow create: if editIida(userId)
+          && request.resource.data.reviewer == userId
+          && request.resource.data.status == 'finalized'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.sourceIds.size() > 0
+          && request.resource.data.sourceIds.size() <= 8
+          && request.resource.data.transactionIds.size() <= 8;
+      }
+      match /reconciliation_claims/{userId}/entries/{entryId} {
+        allow read: if editIida(userId);
+        allow create: if editIida(userId) && request.resource.data.createdAt == request.time
+          && entryId in getAfter(/databases/$(database)/documents/iida_workspaces/$(manager)/reconciliations/$(userId)/entries/$(request.resource.data.reconciliationId)).data.sourceIds;
+      }
+      match /collections/{uid}/stockControl/{id} {
+        allow read: if editIida(uid);
+        allow create: if editIida(uid) && (id == 'locations' || request.resource.data.kind in ['move', 'stocktake']);
+        allow update: if editIida(uid) && (id == 'locations' ||
+          (resource.data.kind == 'stocktake' && resource.data.status == 'open' && (
+            (request.resource.data.status == 'open'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['observations', 'revision'])) ||
+            (request.resource.data.status == 'closed' &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closing', 'status', 'closedAt'])))));
+      }
+      match /collections/{uid}/tillCloses/{id} { allow read, create: if editIida(uid); }
+      match /collections/{uid}/registerTransfers/{id} {
+        allow read, create: if editIida(uid);
+        allow update: if editIida(uid) && resource.data.status == 'dispatched'
+          && ((request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']))
+          || (request.resource.data.status == 'received'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'receivedAt', 'registerUnits'])));
+      }
+      match /collections/{uid}/registerReceipts/{id} { allow read, create: if editIida(uid); }
+    }
+
+    match /rafchu_agent_operations/{scope}/entries/{id} {
+      allow get: if scope in ['rafchu','iida'] && exists(/databases/$(database)/documents/rafchu_agent_grants/instinct) &&
+        (isInstinctBusinessEditor(get(/databases/$(database)/documents/rafchu_agent_grants/instinct).data.ownerUid, scope) ||
+          isOwner(get(/databases/$(database)/documents/rafchu_agent_grants/instinct).data.ownerUid));
+      allow create: if scope in ['rafchu','iida'] && exists(/databases/$(database)/documents/rafchu_agent_grants/instinct) &&
+        isInstinctBusinessEditor(get(/databases/$(database)/documents/rafchu_agent_grants/instinct).data.ownerUid, scope) &&
+        request.resource.data.actor == 'instinct' && request.resource.data.workspace == scope &&
+        request.resource.data.createdAt == request.time;
+    }
 
     // Default deny for all other documents unless explicitly allowed above.
     match /{document=**} {

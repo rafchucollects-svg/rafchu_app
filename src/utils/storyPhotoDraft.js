@@ -1,4 +1,5 @@
-const DATABASE_NAME = "rafchu-story-photos";
+import { workspaceStorageKey } from "./vendorWorkspace.js";
+const DATABASE_NAME = workspaceStorageKey("rafchu-story-photos");
 const STORE_NAME = "drafts";
 const EPHEMERAL_FIELDS = new Set([
   "url",

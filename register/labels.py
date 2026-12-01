@@ -5,6 +5,7 @@ import re
 from functools import lru_cache
 from html import escape
 from urllib.parse import quote
+from brand_settings import managed_workspace
 from vendor.qrencoder import QRCode, QR8bitByte, QRErrorCorrectLevel
 
 LAYOUT = 'inventory-50x25-v3'
@@ -100,7 +101,7 @@ def sheet(cards, origin, demo, *, actor=None, prior=None, page=None):
         path = '/demo?card=' if demo else '/store?card='
         qr = qr_svg(origin + path + quote(card['id'], safe=''))
         serial,name,set_name,number,grade,stock_class = map(escape,_identity(card))
-        brand_line = 'THE KEEP' + (' · '+stock_class if stock_class else '')
+        brand_line = ('IIDA' if managed_workspace() == 'iida' else 'RAFCHU') + (' · '+stock_class if stock_class else '')
         last = prior.get(card['id'],{})
         audit = (f' data-copy="{serial}" data-label-hash="{identity_hash(card)}" '
                  f'data-last-request="{last.get("event_id",0)}" data-request-no="{last.get("request_no",0)}"') if actor else ''

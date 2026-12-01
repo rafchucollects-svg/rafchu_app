@@ -53,7 +53,7 @@ try {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
-  getAnalytics(app);
+  if (import.meta.env.VITE_USE_EMULATORS !== "true") getAnalytics(app);
   
   // Connect to emulators only when explicitly opted in via VITE_USE_EMULATORS=true
   if (import.meta.env.VITE_USE_EMULATORS === "true" && !useEmulators) {

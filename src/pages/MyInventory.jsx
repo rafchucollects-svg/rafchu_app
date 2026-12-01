@@ -1,3 +1,4 @@
+import { workspacePath } from "@/utils/vendorWorkspace";
 import { openInventoryCheckout } from "@/utils/checkoutBasket";
 import { getGradeOptions, getGradeLabel, gradeForCompany, normalizeGrading, updateItemGrading } from "@/utils/grading";
 import { saveItemChanges } from "@/utils/inventoryStore";
@@ -27,7 +28,8 @@ import { CardmarketSyncPanel } from "@/components/CardmarketSyncPanel";
 import { CardLadderImport } from "@/components/CardLadderImport";
 import { CardImageReplacer } from "@/components/CardImageReplacer";
 import { apiFetchGradedPrices, apiFetchMarketPrices } from "@/utils/apiHelpers";
-import { setDoc, doc, addDoc, collection, serverTimestamp, getDocs, query, orderBy, deleteDoc, updateDoc } from "firebase/firestore";
+import { setDoc, addDoc, serverTimestamp, getDocs, query, orderBy, deleteDoc, updateDoc } from "firebase/firestore";
+import { workspaceDoc as doc, workspaceCollection as collection } from "@/utils/workspaceFirestore";
 import { CardSearch } from "./CardSearch";
 import { toast } from "@/components/ui/Toaster";
 import { confirm } from "@/components/ui/ConfirmDialog";
@@ -101,6 +103,7 @@ export function MyInventory() {
 
   // Edit card details (name, set, number) states
   const [editingCardDetails, setEditingCardDetails] = useState(false);
+  const [savingCardDetails, setSavingCardDetails] = useState(false);
   const [editCardName, setEditCardName] = useState("");
   const [editCardSet, setEditCardSet] = useState("");
   const [editCardNumber, setEditCardNumber] = useState("");
@@ -158,7 +161,7 @@ export function MyInventory() {
     
     const loadSharingSettings = async () => {
       try {
-        const { getDoc, doc } = await import("firebase/firestore");
+        const { getDoc } = await import("firebase/firestore");
         const ref = doc(db, "collections", user.uid);
         const snap = await getDoc(ref);
         
@@ -1139,7 +1142,7 @@ export function MyInventory() {
 
   const copyInventoryShareLink = async () => {
     if (!user) return;
-    const shareUrl = `${window.location.origin}?inventory=${user.uid}`;
+    const shareUrl = `${window.location.origin}${workspacePath("/")}?inventory=${user.uid}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       triggerQuickAddFeedback("Inventory share link copied to clipboard");
@@ -2205,31 +2208,32 @@ export function MyInventory() {
                       <div className="flex gap-2 pt-1">
                         <button
                           onClick={async () => {
+                            if (savingCardDetails) return;
                             const updates = {
                               name: editCardName.trim(),
                               set: editCardSet.trim(),
                               number: editCardNumber.trim(),
                             };
-                            updateCollectionItem(cardDetailsModal.entryId, updates);
-                            setCardDetailsModal(prev => prev ? { ...prev, ...updates } : prev);
-                            setEditingCardDetails(false);
+                            setSavingCardDetails(true);
                             try {
-                              const ref = doc(db, "collections", user.uid);
-                              const updatedItems = collectionItems.map(it =>
-                                it.entryId === cardDetailsModal.entryId ? { ...it, ...updates } : it
-                              );
-                              await saveItemChanges(ref, collectionItems, updatedItems);
+                              await updateCollectionItem(cardDetailsModal.entryId, updates);
+                              setCardDetailsModal(previous => previous && { ...previous, ...updates });
+                              setEditingCardDetails(false);
                               triggerQuickAddFeedback("Card details updated");
-                            } catch (err) {
-                              console.error("Failed to save card details:", err);
+                            } catch (error) {
+                              console.error("Failed to save card details:", error);
+                            } finally {
+                              setSavingCardDetails(false);
                             }
                           }}
+                          disabled={savingCardDetails}
                           className="text-sm font-medium px-3 py-1 rounded-md bg-primary text-white hover:bg-primary/90 transition-colors"
                         >
-                          Save
+                          {savingCardDetails ? "Saving…" : "Save"}
                         </button>
                         <button
                           onClick={() => setEditingCardDetails(false)}
+                          disabled={savingCardDetails}
                           className="text-sm font-medium px-3 py-1 rounded-md border hover:bg-gray-50 transition-colors"
                         >
                           Cancel

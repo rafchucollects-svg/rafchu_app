@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { collection, doc, getDocs, limit, orderBy, query, runTransaction } from "firebase/firestore";
+import { workspacePath } from "@/utils/vendorWorkspace";
+import { getDocs, limit, orderBy, query, runTransaction } from "firebase/firestore";
+import { workspaceCollection as collection, workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import { useApp } from "@/contexts/AppContext";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/Toaster";
@@ -43,7 +45,10 @@ export function InventoryTrash({ collectionName }) {
   };
   if (!user) return null;
   return <section className="mb-4 rounded-xl border bg-card p-3">
-    <Button variant="ghost" size="sm" disabled={busy} onClick={() => open ? setOpen(false) : load()}>{open ? "Close recently deleted" : "Recently deleted"}</Button>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => open ? setOpen(false) : load()}>{open ? "Close recently deleted" : "Recently deleted"}</Button>
+      {collectionName === "collections" && <a className="px-3 py-2 text-sm font-semibold underline underline-offset-4" href={workspacePath("/vendor/deleted-inventory")}>View all deleted inventory</a>}
+    </div>
     {open && <div className="mt-3 space-y-2">
       <p className="text-xs text-muted-foreground">Restore your 50 most recent deletions. Cards remain here until restored.</p>
       {!items.length && <p className="text-sm">No deleted cards.</p>}

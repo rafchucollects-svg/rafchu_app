@@ -11,7 +11,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 CONTRACT = Path(__file__).resolve().parent / 'static' / 'openapi.json'
 OPERATIONS = {
-    'get_capabilities', 'search_inventory', 'get_copy', 'list_changes',
+    'list_business_actions', 'post_business_action', 'get_capabilities', 'search_inventory', 'get_copy', 'list_changes',
     'receive_copy', 'list_pricing_targets', 'submit_listing_observation',
     'list_pending_buy_ins', 'get_buy_in_request', 'submit_buy_in_observation',
     'search_buy_in_printings', 'open_buy_in_quote', 'get_buy_in_quote', 'get_buy_in_quote_totals',

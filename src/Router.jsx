@@ -1,3 +1,4 @@
+import { isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { lazy, Suspense } from "react";
 import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -32,6 +33,7 @@ const TradeBinder = lazyPage(() => import("./pages/TradeBinder"), "TradeBinder")
 const Marketplace = lazyPage(() => import("./pages/Marketplace"), "Marketplace");
 const VendorProfile = lazyPage(() => import("./pages/VendorProfile"), "VendorProfile");
 const Messages = lazyPage(() => import("./pages/Messages"), "Messages");
+const DeletedInventory = lazyPage(() => import("./pages/DeletedInventory"), "DeletedInventory");
 const MyInventory = lazyPage(() => import("./pages/MyInventory"), "MyInventory");
 const InventoryInsights = lazyPage(() => import("./pages/InventoryInsights"), "InventoryInsights");
 const WishlistInsights = lazyPage(() => import("./pages/WishlistInsights"), "WishlistInsights");
@@ -44,8 +46,10 @@ const ExpenseTracker = lazyPage(() => import("./pages/ExpenseTracker"), "Expense
 const SharedTradeOffer = lazyPage(() => import("./pages/SharedTradeOffer"), "SharedTradeOffer");
 const StorySaleGenerator = lazyPage(() => import("./pages/StorySaleGenerator"), "StorySaleGenerator");
 
+const IidaPreferences = lazyPage(() => import("./pages/IidaPreferences"), "IidaPreferences");
 const VendorCheckout = lazyPage(() => import("./pages/VendorCheckout"), "VendorCheckout");
 const VendorStockControl = lazyPage(() => import("./pages/VendorStockControl"), "VendorStockControl");
+const InstinctConnection = lazyPage(() => import("./pages/InstinctConnection"), "InstinctConnection");
 const ShopRegister = lazyPage(() => import("./pages/ShopRegister"), "ShopRegister");
 const StockTransfer = lazyPage(() => import("./pages/StockTransfer"), "StockTransfer");
 const TillClose = lazyPage(() => import("./pages/TillClose"), "TillClose");
@@ -187,8 +191,11 @@ export function createAppRouter(authHandlers) {
               path: "search",
               element: <Route><VendorAccessGuard><CardSearch mode="vendor" /></VendorAccessGuard></Route>,
             },
+            { path: "deleted-inventory", element: <Route><VendorAccessGuard><DeletedInventory /></VendorAccessGuard></Route> },
+            { path: "preferences", element: isIidaWorkspace() ? <Route><VendorAccessGuard><IidaPreferences /></VendorAccessGuard></Route> : <Navigate to="/user/profile" replace /> },
             { path: "checkout", element: <Route><VendorAccessGuard><VendorCheckout /></VendorAccessGuard></Route> },
             { path: "stock-control", element: <Route><VendorAccessGuard><VendorStockControl /></VendorAccessGuard></Route> },
+            { path: "instinct", element: <Route><VendorAccessGuard><InstinctConnection /></VendorAccessGuard></Route> },
             { path: "shop-register", element: <Route><VendorAccessGuard><ShopRegister /></VendorAccessGuard></Route> },
             { path: "stock-transfer", element: <Route><VendorAccessGuard><StockTransfer /></VendorAccessGuard></Route> },
             { path: "till-close", element: <Route><VendorAccessGuard><TillClose /></VendorAccessGuard></Route> },
@@ -253,7 +260,7 @@ export function createAppRouter(authHandlers) {
         },
       ],
     },
-  ]);
+  ], { basename: isIidaWorkspace() ? "/w/iida" : "/" });
 }
 
 export function AppRouter(authHandlers) {

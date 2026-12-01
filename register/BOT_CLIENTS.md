@@ -10,6 +10,10 @@ Instinct, Dots and Grokbot can each have a named credential with its own permiss
 
 Create a separate connection for each assistant. Return to **AI assistants** to finish a pending setup, rotate a lost token or revoke access. Rotating invalidates the old token and requires a new connection check. Existing purchase quote credentials keep their original quote permissions.
 
+## Instinct business writes
+
+The owner can explicitly enable **Instinct · Write business records** when issuing the named `assistant:instinct` connection. Its `list_business_actions` tool lists the same ledger actions used by the counter. Submit the action name, the regular counter payload and an idempotency key through `post_business_action`. Stock, negotiated sales, buy-ins, till shifts, counts and accounting use the register’s normal validation and record **Instinct** as their actor. The register credential and the native Rafchu app connection are provisioned independently.
+
 ## Issue a credential from the command line
 
 From the project directory on the register host, run this example for a pricing-only client. The private token file must be a new file. Use a distinct client ID and token file for each service. With the standard local launcher, the server reads the corresponding credential registry automatically. On a hosted register, pass its database path through `RAFCHU_REGISTER_DB`, or set `RAFCHU_REGISTER_AGENT_CLIENTS_FILE` to the same private absolute registry path for both the service and this command.

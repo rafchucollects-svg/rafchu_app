@@ -1,10 +1,11 @@
+import { workspaceStorageKey } from "./vendorWorkspace.js";
 import { toast } from "../components/ui/Toaster";
 import { convertCurrency } from "./cardHelpers";
 import { createEmptyTransactionDetails } from "./transactionHelpers";
 import { availableUnits, basketLine } from "./vendorCheckout";
 import { priceInput } from "./registerMoney";
 
-export const basketKey = (uid) => "rafchu-counter-basket-v1:" + uid;
+export const basketKey = (uid) => workspaceStorageKey("rafchu-counter-basket-v1:" + uid);
 export function emptyBasket(currency) {
   return {
     id: crypto.randomUUID(),

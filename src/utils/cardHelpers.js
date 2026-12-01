@@ -4,7 +4,8 @@
  */
 
 import { acceptedCardmarketPrice } from "./cardmarketSync";
-import { doc, setDoc, collection as fsCollection } from "firebase/firestore";
+import { setDoc } from "firebase/firestore";
+import { workspaceDoc as doc, workspaceCollection as fsCollection } from "./workspaceFirestore.js";
 import { buildTaxReadyTransaction } from "./transactionHelpers";
 
 // =============================
@@ -298,8 +299,8 @@ export function convertCurrency(amount, targetCurrency = 'USD', sourceCurrency =
   return converted;
 }
 
-// Initialize FX rates on module load
-fetchFXRates();
+// Browsers refresh display rates at startup. Server calculations use the reviewed currency amounts.
+if (typeof window !== "undefined") fetchFXRates();
 
 // =============================
 // Card Pricing Helpers

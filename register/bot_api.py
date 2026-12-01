@@ -19,11 +19,14 @@ ROOT = Path(__file__).resolve().parent
 PREFIX = '/api/v1'
 CLIENT_ID = re.compile(r'[a-z][a-z0-9_-]{0,47}')
 TOKEN = re.compile(r'[A-Za-z0-9_-]{32,160}')
-SCOPES = ('pricing:read', 'pricing:submit', 'inventory:read', 'events:read', 'inventory:receive',
+BUSINESS_SCOPE = 'business:write'
+SCOPES = (BUSINESS_SCOPE, 'pricing:read', 'pricing:submit', 'inventory:read', 'events:read', 'inventory:receive',
           'buyins:read', 'buyins:submit', 'buyins:create', 'feedback:work',
           'tickets:create', 'tickets:read', 'tickets:update')
 ROUTES = (
     ('GET', '/capabilities', None),
+    ('GET', '/business/actions', BUSINESS_SCOPE),
+    ('POST', '/business/actions', BUSINESS_SCOPE),
     ('GET', '/pricing/targets', 'pricing:read'),
     ('POST', '/pricing/observations', 'pricing:submit'),
     ('GET', '/buy-ins/pending', 'buyins:read'),
@@ -82,7 +85,7 @@ def load_clients(path):
         if (not isinstance(cid,str) or not CLIENT_ID.fullmatch(cid) or cid in ids
                 or not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}',digest) or digest in hashes
                 or not isinstance(scopes,list) or not scopes or any(s not in SCOPES for s in scopes)
-                or len(set(scopes)) != len(scopes)):
+                or len(set(scopes)) != len(scopes) or (BUSINESS_SCOPE in scopes and cid != 'instinct')):
             raise ValueError('Invalid or duplicate agent identity, token hash or scope.')
         ids.add(cid)
         hashes.add(digest)
@@ -221,6 +224,22 @@ def dispatch(store, env, path, method):
 
         if managed_write:
             reauthorize()
+        if relative == '/business/actions':
+            if client['id'] not in ('assistant:instinct', 'instinct'):
+                raise AppError(403, 'The business writer is reserved for the named Instinct credential.')
+            from server import ACTIONS
+            if method == 'GET':
+                if params:
+                    raise AppError(400, 'List the supported business actions without query parameters.')
+                return dict(actions=sorted(ACTIONS), actor='Instinct', register='Rafchu Register')
+            if set(payload) != {'action','payload'} or not isinstance(payload['action'],str) or payload['action'] not in ACTIONS or not isinstance(payload['payload'],dict):
+                raise AppError(400, 'Select a supported business action and supply its regular register payload.')
+            # The counter's existing handlers govern stock custody, posting, cash and audit events.
+            # The principal is distinguishable from the owning human in every ledger event.
+            business_actor = dict(id='bot:'+client['id'], name='Instinct', role='manager')
+            with (nullcontext() if db.in_transaction else transaction(db)):
+                reauthorize()
+                return ledger.run_in_transaction(db,business_actor,payload['action'],payload['payload'],key)
         if relative == '/founder-tickets' or ticket:
             if method == 'GET' and not ticket:
                 return founder_tickets.listing(db,params)

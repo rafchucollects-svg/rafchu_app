@@ -1,5 +1,6 @@
 BOT_CLIENTS.md
 README.md
+Start Iida Register.command
 Start Rafchu Register.command
 accounting.py
 accounts.py
@@ -37,6 +38,7 @@ founder_tickets.py
 fulfillment.py
 instinct_delivery.py
 instinct_research.py
+iida_register.py
 integrations.py
 inventory_artwork.py
 keep_mcp.py

@@ -1,3 +1,4 @@
+import { workspaceFilePath } from "@/utils/vendorWorkspace";
 import { getGradeOptions, getGradeLabel, gradeForCompany } from "@/utils/grading";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -240,7 +241,7 @@ export function ManualCardEntry({
       const sanitizedName = cardName.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase() || 'card';
       const fileExtension = file.name.split('.').pop() || 'jpg';
       const filename = `manual-cards/${user.uid}/${sanitizedName}-${timestamp}.${fileExtension}`;
-      const storageRef = ref(storage, filename);
+      const storageRef = ref(storage, workspaceFilePath(filename, user.uid));
       
       console.log('📤 Uploading manual card image...');
       

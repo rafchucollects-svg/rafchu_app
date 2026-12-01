@@ -1,12 +1,5 @@
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  runTransaction,
-  serverTimestamp,
-  where,
-} from "firebase/firestore";
+import { onSnapshot, query, runTransaction, serverTimestamp, where } from "firebase/firestore";
+import { workspaceCollection as collection, workspaceDoc as doc } from "./workspaceFirestore.js";
 import { cleanLocation, recordObservation, stockAtLocation } from "./stockControl.js";
 
 const inventory = (db, uid) => doc(db, "collections", uid);

@@ -1,4 +1,8 @@
-export const LOCAL_REGISTER = "http://127.0.0.1:8775";
+import { isIidaWorkspace } from "./vendorWorkspace";
+
+export function localRegisterOrigin() {
+  return isIidaWorkspace() ? "http://127.0.0.1:8776" : "http://127.0.0.1:8775";
+}
 
 export function sharedRegisterOrigin(value) {
   const text = value.trim();
@@ -10,10 +14,14 @@ export function sharedRegisterOrigin(value) {
   return url.origin;
 }
 
+function addressKey(uid, iida = isIidaWorkspace()) {
+  return (iida ? "iida:" : "") + "rafchu:shop-register:" + uid;
+}
+
 export function readRegisterOrigin(uid) {
   if (!uid) return "";
   try {
-    const saved = localStorage.getItem("rafchu:shop-register:" + uid);
+    const saved = localStorage.getItem(addressKey(uid));
     return saved ? sharedRegisterOrigin(saved) : "";
   } catch {
     return "";
@@ -21,7 +29,13 @@ export function readRegisterOrigin(uid) {
 }
 
 export function saveRegisterOrigin(uid, origin) {
-  const key = "rafchu:shop-register:" + uid;
-  if (origin) localStorage.setItem(key, sharedRegisterOrigin(origin));
-  else localStorage.removeItem(key);
+  const key = addressKey(uid);
+  if (!origin) {
+    localStorage.removeItem(key);
+    return;
+  }
+  const register = sharedRegisterOrigin(origin);
+  if (localStorage.getItem(addressKey(uid, !isIidaWorkspace())) === register)
+    throw new Error("This address is already assigned to the other inventory. Enter this workspace’s own register address.");
+  localStorage.setItem(key, register);
 }

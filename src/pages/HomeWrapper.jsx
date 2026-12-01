@@ -1,3 +1,4 @@
+import { isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { useSearchParams, Navigate } from "react-router-dom";
 import { SharedInventory } from "./SharedInventory";
 import { SharedCollection } from "./SharedCollection";
@@ -19,6 +20,8 @@ export function HomeWrapper() {
     return <SharedInventory />;
   }
   
+  if (isIidaWorkspace()) return <Navigate to="/vendor/inventory" replace />;
+
   if (collectionId) {
     return <SharedCollection />;
   }

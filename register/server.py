@@ -22,7 +22,7 @@ from socketserver import ThreadingMixIn
 from urllib.parse import parse_qs, quote, urlsplit
 from wsgiref.simple_server import WSGIServer, WSGIRequestHandler, make_server
 
-from brand_settings import env as setting
+from brand_settings import env as setting, managed_workspace
 import accounting
 import accounts
 import artwork_review
@@ -90,9 +90,19 @@ def visible_event(user,event):
     return consignment.visible_event(user,purchase_orders.visible_event(user,event))
 
 
-def initialize(path):
+def initialize(path, workspace='rafchu'):
     Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(ledger.connect(str(path))) as db:
+        with accounts.transaction(db):
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'companion_workspace' in tables:
+                if [r[0] for r in db.execute('SELECT name FROM companion_workspace')] != [workspace]:
+                    raise ValueError('This register belongs to another workspace.')
+            else:
+                if tables and (workspace == 'iida' or 'personal_workspace' in tables):
+                    raise ValueError('Start Iida with an empty ledger and keep the original register in its own location.')
+                db.execute('CREATE TABLE companion_workspace (name TEXT PRIMARY KEY NOT NULL)')
+                db.execute('INSERT INTO companion_workspace VALUES (?)', (workspace,))
         ledger.init_db(db)
         accounts.init_db(db)
         integrations.init_db(db)
@@ -160,11 +170,16 @@ def _research_page(request):
 class Store:
     def __init__(self, db_path, origin, *, shared=False):
         self.db_path = Path(db_path).resolve()
+        self.workspace = managed_workspace()
+        self.managed = self.workspace == 'iida'
+        self.auth_path = Path(os.environ['RAFCHU_MANAGING_DB']).resolve() if self.managed else self.db_path
+        if self.managed and (self.auth_path == self.db_path or (self.auth_path.exists() and self.db_path.exists() and self.db_path.samefile(self.auth_path))):
+            raise ValueError('The two inventories require separate ledger files.')
         self.origin = origin.rstrip('/')
         parsed = urlsplit(self.origin)
         self.local = parsed.hostname in LOOPBACK
         # Browsers share cookies across localhost ports. Separate parallel test registers.
-        self.cookie_suffix = f'_p{parsed.port}' if self.local and parsed.port not in (None,80,443,8775) else ''
+        self.cookie_suffix = f'_p{parsed.port}' if self.local and parsed.port not in (None,80,443,8775,8776 if self.managed else 8775) else ''
         if (parsed.scheme not in ('http','https') or not parsed.hostname or parsed.username or
                 parsed.password or parsed.netloc.encode('idna').decode() != parsed.netloc or
                 parsed.path or parsed.query or parsed.fragment or
@@ -178,7 +193,19 @@ class Store:
         self.practice_week = None
         self.founders_test = False
         self.shelf_tag_mode = shelf_tag_worker.configured_mode()
-        initialize(self.db_path)
+        if self.managed:
+            if shared and not self.auth_path.is_file():
+                raise ValueError('Provide the existing Rafchu owner database for this shared installation.')
+            initialize(self.auth_path)
+        initialize(self.db_path, self.workspace)
+
+    def operator_session(self, auth_db, token):
+        operator, csrf = accounts.session(auth_db, token)
+        if self.managed and operator:
+            if operator['role'] != 'owner':
+                return None, None
+            csrf = hmac.new(csrf.encode(), b'rafchu-register/iida', hashlib.sha256).hexdigest()
+        return operator, csrf
 
     def __call__(self, env, start_response):
         import price_snapshot
@@ -310,19 +337,21 @@ class Store:
         path_db = self.db_path
         session_cookie = 'rafchu_register_session'
         token = ck(session_cookie)
-        with closing(ledger.connect(str(path_db))) as db:
+        with closing(ledger.connect(str(path_db))) as db, (
+            closing(ledger.connect(str(self.auth_path))) if self.managed else nullcontext(db)
+        ) as auth_db:
             # Hosted delivery results are trusted WSGI values, never browser input. Record the
             # outcome even if the operator signed out while the receiver acknowledged the request.
             completed_delivery = env.get('the_keep.instinct_result')
             if path == '/api/price-checker/ask-instinct' and completed_delivery and not demo_mode:
                 instinct_research.finish_delivery(db,*completed_delivery)
-            user, csrf = accounts.session(db, token)
+            user, csrf = self.operator_session(auth_db,token)
             if research_page and method == 'GET' and not user and 'application/json' in env.get('HTTP_ACCEPT',''):
                 raise AppError(401,'Sign in or supply the Instinct research bearer token.')
             if research_page and method == 'GET' and (not user or user['must_change_password']):
                 return Response((ROOT/'static'/'index.html').read_bytes(),content_type='text/html; charset=utf-8')
             def envelope():
-                return dict(app='rafchu-register',user=user,csrf=csrf,needs_setup=not bool(db.execute('SELECT 1 FROM operators LIMIT 1').fetchone()),
+                return dict(app='rafchu-register',workspace=self.workspace,user=user,csrf=csrf,needs_setup=not bool(auth_db.execute('SELECT 1 FROM operators LIMIT 1').fetchone()),
                             demo=demo_mode,demo_available=self.demo_enabled,founders_test=self.founders_test,
                             can_manage_founder_tickets=founder_tickets.can_manage(db,user,self.founders_test,demo_mode),
                             can_review_feedback=feedback.can_review(db,user,self.founders_test,demo_mode))
@@ -346,7 +375,7 @@ class Store:
                 if path == '/api/feedback':
                     destination = closing(ledger.connect(str(self.db_path))) if demo_mode else nullcontext(db)
                     with destination as queue, accounts.transaction(queue):
-                        user, csrf = accounts.session(db,token)
+                        user, csrf = self.operator_session(auth_db,token)
                         if user:
                             if not hmac.compare_digest(csrf, env.get('HTTP_X_CSRF_TOKEN','')):
                                 raise AppError(403,'Refresh your session and retry.')
@@ -360,18 +389,29 @@ class Store:
                     if path == '/api/setup':
                         if not self.local:
                             raise AppError(403,'Initialize the first owner locally on the store server.')
-                        _, token = accounts.create(db, payload)
+                        _, token = accounts.create(auth_db, payload)
                     else:
-                        token = accounts.login(db, payload, env.get('REMOTE_ADDR','local'))
-                    user, csrf = accounts.session(db,token)
+                        token = accounts.login(auth_db, payload, env.get('REMOTE_ADDR','local'))
+                    user, csrf = self.operator_session(auth_db,token)
                     return Response(envelope(),headers=[self.cookie(session_cookie,token,43200)])
             accounts.check_role(user, ('owner','manager','staff'))
+            if self.managed:
+                if path == '/api/team' or path.startswith('/api/team/'):
+                    raise AppError(403, 'Manage the shared owner login in Rafchu Register.')
+                if method == 'POST' and path not in ('/api/password', '/api/logout'):
+                    auth_db.execute('BEGIN IMMEDIATE')
+                    user, csrf = self.operator_session(auth_db,token)
+                    accounts.check_role(user, ('owner',))
+                if not db.execute('SELECT 1 FROM operators WHERE id=?',(user['id'],)).fetchone():
+                    with accounts.transaction(db):
+                        db.execute('INSERT OR IGNORE INTO operators(id,name,login,role,password) VALUES(?,?,?,?,?)',
+                                   (user['id'],user['name'],'managed:'+user['id'],'owner',''))
             if user['must_change_password'] and path not in ('/api/password','/api/logout'):
                 raise AppError(403,'Set a personal password before entering the store workspace.')
             if method == 'GET' and path in ('/api/rafchu/register-id','/api/rafchu/sales-export','/api/rafchu/returns','/api/rafchu/return-proof'):
                 import rafchu_handoff
                 with accounts.transaction(db):
-                    operator, _ = accounts.session(db,token)
+                    operator, _ = self.operator_session(auth_db,token)
                     accounts.check_role(operator, MANAGE)
                     if operator['must_change_password']:
                         raise AppError(403,'Refresh your session and retry.')
@@ -393,7 +433,7 @@ class Store:
                     raise AppError(403,'Refresh your session and retry.')
                 if path in ('/api/rafchu/receive-handoff','/api/rafchu/cancel-handoff','/api/rafchu/return-stock','/api/founder-tickets'):
                     with accounts.transaction(db):
-                        operator, current_csrf = accounts.session(db,token)
+                        operator, current_csrf = self.operator_session(auth_db,token)
                         accounts.check_role(operator, MANAGE)
                         if operator['must_change_password'] or not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your session and retry.')
@@ -414,7 +454,7 @@ class Store:
                     if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}',key):
                         raise AppError(400,'Supply an idempotency key for this offer action.')
                     with accounts.transaction(db):
-                        operator, current_csrf = accounts.session(db,token)
+                        operator, current_csrf = self.operator_session(auth_db,token)
                         accounts.check_role(operator, buy_in_quotes.TEAM)
                         if operator['must_change_password'] or not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your session before updating this offer.')
@@ -436,14 +476,14 @@ class Store:
                 ticket_status = re.fullmatch(r'/api/founder-tickets/(' + founder_tickets.ID_PATTERN + ')/status',path)
                 if ticket_status:
                     with accounts.transaction(db):
-                        current, current_csrf = accounts.session(db,token)
+                        current, current_csrf = self.operator_session(auth_db,token)
                         founder_tickets.require_founder(db,current,self.founders_test,demo_mode)
                         if not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your session and retry.')
                         return Response(founder_tickets.update_status(db,int(ticket_status[1]),payload))
                 if decision:
                     with accounts.transaction(db):
-                        current, current_csrf = accounts.session(db,token)
+                        current, current_csrf = self.operator_session(auth_db,token)
                         feedback.require_reviewer(db,current,self.founders_test,demo_mode)
                         if not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your session and retry.')
@@ -452,7 +492,7 @@ class Store:
                     if demo_mode:
                         raise AppError(403,'Configure assistant connections in the signed-in store.')
                     with accounts.transaction(db):
-                        current, current_csrf = accounts.session(db,token)
+                        current, current_csrf = self.operator_session(auth_db,token)
                         accounts.check_role(current, ('owner',))
                         if current['must_change_password'] or not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your owner session before changing a credential.')
@@ -466,7 +506,7 @@ class Store:
                     if demo_mode:
                         raise AppError(403,'Open the signed-in store to save a draft.')
                     with accounts.transaction(db):
-                        current, current_csrf = accounts.session(db,token)
+                        current, current_csrf = self.operator_session(auth_db,token)
                         accounts.check_role(current, buy_in_quotes.TEAM)
                         if current['must_change_password'] or not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your session before saving the draft.')
@@ -489,7 +529,7 @@ class Store:
                         raise AppError(403,'Open the store register to send research to Instinct.')
                     if completed_delivery:
                         return Response(instinct_research.get_for_staff(db,user,completed_delivery[0],self.origin))
-                    return Response(self.ask_instinct(db,env,token,csrf,payload))
+                    return Response(self.ask_instinct(db,env,token,csrf,payload,auth_db))
                 if path.startswith('/api/buy-in/'):
                     if path == '/api/buy-in/quote-fx':
                         if demo_mode:
@@ -544,7 +584,7 @@ class Store:
                     if set(payload) != {'card_id','review_id','candidate_id'} or not isinstance(payload['candidate_id'],str):
                         raise AppError(400, 'Supply the copy ID, review ID and selected candidate ID, or an empty selection.')
                     with accounts.transaction(db):
-                        current, current_csrf = accounts.session(db,token)
+                        current, current_csrf = self.operator_session(auth_db,token)
                         accounts.check_role(current, ('owner','manager','staff'))
                         if current['must_change_password'] or not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403, 'Refresh your session before recording the image decision.')
@@ -552,8 +592,8 @@ class Store:
                         return Response(artwork_review.decide(db,current,payload['card_id'],payload['review_id'],
                                                               decision,payload['candidate_id'],founders=self.founders_test))
                 if path == '/api/password':
-                    token = accounts.change_password(db,user,payload)
-                    user, csrf = accounts.session(db,token)
+                    token = accounts.change_password(auth_db,user,payload)
+                    user, csrf = self.operator_session(auth_db,token)
                     return Response(envelope(),headers=[self.cookie(session_cookie,token,43200)])
                 if path == '/api/actions/return_sale':
                     raise AppError(410, ledger.FINAL_SALE_MESSAGE)
@@ -569,7 +609,7 @@ class Store:
                         return Response(sealed_market.search_catalog(payload,defer=env.get('the_keep.defer_sealed_search'),
                                        fetched=env.get('the_keep.sealed_search_result')))
                     def reauthorize_lookup():
-                        operator, current_csrf = accounts.session(db,token)
+                        operator, current_csrf = self.operator_session(auth_db,token)
                         accounts.check_role(operator,MANAGE)
                         if operator['must_change_password'] or not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your session before saving the quote.')
@@ -587,7 +627,7 @@ class Store:
                         payload.pop('as_of', None)
                     # A sign-out or account change may commit while this till waits for a writer.
                     with accounts.transaction(db):
-                        current, current_csrf = accounts.session(db,token)
+                        current, current_csrf = self.operator_session(auth_db,token)
                         accounts.check_role(current, ('owner','manager','staff'))
                         if current['must_change_password'] or not hmac.compare_digest(current_csrf,csrf):
                             raise AppError(403,'Refresh your session before posting a stock action.')
@@ -626,7 +666,7 @@ class Store:
                             result['card']=stock_register.scan_record(db,result['card'])
                         return Response(result)
                 if path == '/api/logout':
-                    db.execute('DELETE FROM sessions WHERE token=?',(accounts.digest(token),))
+                    auth_db.execute('DELETE FROM sessions WHERE token=?',(accounts.digest(token),))
                     user, csrf = None, None
                     return Response(envelope(),headers=[self.cookie(session_cookie,'',0)])
                 if path == '/api/team':
@@ -1036,13 +1076,13 @@ class Store:
                     return Response(integrations.get_evidence(db,evidence[1]))
             raise AppError(404,'Route not found.')
 
-    def ask_instinct(self,db,env,session_token,csrf,payload):
+    def ask_instinct(self,db,env,session_token,csrf,payload,auth_db=None):
         key = env.get('HTTP_IDEMPOTENCY_KEY','')
         if not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}',key):
             raise AppError(400,'Supply an idempotency key for the research request.')
         client_file = bot_api.config_path(self.db_path)
         with accounts.transaction(db):
-            operator,current_csrf = accounts.session(db,session_token)
+            operator,current_csrf = self.operator_session(auth_db if auth_db is not None else db,session_token)
             accounts.check_role(operator,('owner','manager','staff'))
             if operator['must_change_password'] or not hmac.compare_digest(csrf,current_csrf):
                 raise AppError(403,'Refresh your session before asking Instinct.')
@@ -1096,7 +1136,7 @@ class RequestLog(WSGIRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description='Run Rafchu Register on loopback.')
-    parser.add_argument('--port',type=int,default=8775)
+    parser.add_argument('--port',type=int,default=8776 if managed_workspace() == 'iida' else 8775)
     parser.add_argument('--db',default=setting('DB',str(ROOT/'data'/'store.sqlite3')))
     parser.add_argument('--no-worker',action='store_true',help='Disable background feed and channel processing')
     parser.add_argument('--open',action='store_true',help='Open the store in your browser after startup')

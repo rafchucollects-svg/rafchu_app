@@ -1,7 +1,8 @@
+import { workspaceStorageKey } from "./vendorWorkspace.js";
 import { CARDMARKET_CONDITIONS, cardmarketInventoryKey } from './cardmarketSync';
 
 const SCHEMA_VERSION = 1;
-const STORAGE_PREFIX = 'rafchu:cardmarket-match-draft:';
+const STORAGE_PREFIX = workspaceStorageKey('rafchu:cardmarket-match-draft:');
 
 function storageKey(uid, item) {
   if (typeof uid !== 'string' || !uid.trim() || typeof item?.entryId !== 'string' || !item.entryId.trim()) return null;

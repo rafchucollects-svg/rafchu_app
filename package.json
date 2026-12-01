@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:companion && npm run build:cardmarket && npm run build:register && vite build",
+    "build:instinct-domain": "node scripts/build-instinct-domain.cjs",
+    "build": "npm run build:instinct-domain && npm run build:companion && npm run build:cardmarket && npm run build:register && vite build",
     "build:companion": "node scripts/build-cardladder-companion.mjs",
     "lint": "eslint src functions/*.js tests/*.mjs scripts/*.js vite.config.js eslint.config.js",
     "preview": "vite preview",
@@ -15,7 +16,7 @@
     "seed": "node scripts/seed-emulator-data.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:rules": "npm exec --yes --package firebase-tools@15.29.0 -- firebase emulators:exec --only firestore --project demo-rafchu-review \"node --test tests/firestore.rules.test.mjs && npm run test:vendor-records\"",
+    "test:rules": "npm exec --yes --package firebase-tools@15.29.0 -- firebase emulators:exec --only firestore,storage --project demo-rafchu-review \"node --test tests/firestore.rules.test.mjs && IIDA_STORAGE_TEST_PORT=9199 node --test tests/managed-workspace.rules.test.mjs && npm run test:vendor-records\"",
     "build:cardmarket": "node scripts/build-cardmarket-companion.mjs",
     "build:register": "python3 scripts/package-register.py",
     "test:vendor-records": "node --test tests/vendor-stock-and-till.integration.mjs && vitest run src/utils/counterDeal.emulator.test.js src/utils/registerTransfer.emulator.test.js",

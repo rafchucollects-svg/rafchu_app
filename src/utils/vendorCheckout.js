@@ -1,5 +1,6 @@
 import { minorUnitScale, minorUnits, priceInput, readAmount } from "./registerMoney";
-import { doc, getDocFromServer, runTransaction, serverTimestamp } from "firebase/firestore";
+import { getDocFromServer, runTransaction, serverTimestamp } from "firebase/firestore";
+import { workspaceDoc as doc } from "./workspaceFirestore.js";
 import { computeItemMetrics, convertCurrency, prepareTransactionRecord } from "./cardHelpers";
 import { computeSalePayout, isConsignedItem } from "./consignmentHelpers";
 

@@ -7,7 +7,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Upload, X, AlertCircle, Check, Loader2, ImageIcon } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
-import { doc, setDoc, getDoc } from "firebase/firestore";
+import { setDoc, getDoc } from "firebase/firestore";
+import { workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import {
   applyCardLadderPurchasePrice,
   cardLadderCertificateKey,

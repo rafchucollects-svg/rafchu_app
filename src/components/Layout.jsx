@@ -1,6 +1,7 @@
+import { canManageIida, isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { hasVendorAccess as canUseVendorTools } from "@/utils/vendorAccess";
 import { createElement, useEffect, useState } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   ChevronRight,
   FileText,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   Store,
   TrendingUp,
+  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -44,6 +46,7 @@ const connectionNavigation = [
 
 const vendorNavigation = [
   { label: "Inventory", to: "/vendor/inventory", icon: Store },
+  { label: "Deleted inventory", to: "/vendor/deleted-inventory", icon: Trash2 },
   { label: "Counter checkout", to: "/vendor/checkout", icon: ShoppingBag },
   { label: "Stock control", to: "/vendor/stock-control", icon: Package },
   { label: "Till close", to: "/vendor/till-close", icon: Receipt },
@@ -154,10 +157,17 @@ export function Layout({ onGoogleLogin, onEmailSignUp, onEmailLogin, onPasswordR
     </div>
   );
 
+  const iida = isIidaWorkspace();
+  const vendorPath = location.pathname.startsWith("/vendor/") ? location.pathname : "/vendor/inventory";
+  const stayInVendor = iida && !location.pathname.startsWith("/vendor/") &&
+    !["/", "/home", "/trade-offer"].includes(location.pathname);
+  const workspaceContent = stayInVendor
+    ? <Navigate to={location.pathname === "/search" ? "/vendor/search" : "/vendor/inventory"} replace />
+    : <Outlet />;
   const navigationContent = (
     <>
-      {renderNavGroup("Collect", collectorNavigation)}
-      {renderNavGroup("Connect", connectionNavigation)}
+      {!iida && renderNavGroup("Collect", collectorNavigation)}
+      {!iida && renderNavGroup("Connect", connectionNavigation)}
 
       {hasVendorAccess && <>
         {renderNavGroup("Inventory", vendorNavigation.slice(0,3))}
@@ -267,12 +277,12 @@ export function Layout({ onGoogleLogin, onEmailSignUp, onEmailLogin, onPasswordR
             )}
             {!isSharedView && user && (
               <>
-                <Link to="/collector/messages" aria-label="Messages">
+                <a href="/collector/messages" aria-label="Messages">
                   <Button variant="ghost" size="icon"><MessageCircle className="h-4 w-4" /></Button>
-                </Link>
-                <Link to="/user/profile" aria-label="Profile and settings">
+                </a>
+                <a href={iida ? "/w/iida/vendor/preferences" : "/user/profile"} aria-label="Profile and settings">
                   <Button variant="ghost" size="icon"><Settings className="h-4 w-4" /></Button>
-                </Link>
+                </a>
               </>
             )}
             {!isSharedView && (user ? (
@@ -287,18 +297,29 @@ export function Layout({ onGoogleLogin, onEmailSignUp, onEmailLogin, onPasswordR
             ))}
           </div>
         </div>
+        {!isSharedView && canManageIida(user) && (
+          <nav aria-label="Inventory workspace" className="flex items-center gap-1 border-t border-border/60 px-4 py-1 lg:px-6">
+            {[["Rafchu", ""], ["Iida", "/w/iida"]].map(([label, prefix]) => {
+              const selected = iida === Boolean(prefix);
+              return <a key={label} href={prefix + vendorPath} aria-current={selected ? "page" : undefined}
+                className={`inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-bold ${selected ? "bg-slate-950 text-white" : "text-slate-600 hover:bg-muted"}`}>
+                {label}
+              </a>;
+            })}
+          </nav>
+        )}
       </header>
 
       {isSharedView ? (
-        <main><Outlet /></main>
+        <main>{workspaceContent}</main>
       ) : (
         <div className="lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
           <aside className="sticky top-[72px] hidden h-[calc(100vh-72px)] flex-col overflow-y-auto border-r border-border/80 bg-card px-4 pb-5 lg:flex">
             {navigationContent}
             <div className="mt-auto space-y-1 pt-5">
-              <Link to="/user/profile" className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground">
+              <a href={iida ? "/w/iida/vendor/preferences" : "/user/profile"} className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground">
                 <User className="h-[18px] w-[18px]" /> Profile & settings
-              </Link>
+              </a>
               <button
                 onClick={() => setFeedbackModalOpen(true)}
                 className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-muted-foreground transition hover:bg-muted hover:text-foreground"
@@ -309,7 +330,7 @@ export function Layout({ onGoogleLogin, onEmailSignUp, onEmailLogin, onPasswordR
           </aside>
 
           <main className="min-w-0 px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-10 lg:pt-8">
-            <Outlet />
+            {workspaceContent}
           </main>
         </div>
       )}

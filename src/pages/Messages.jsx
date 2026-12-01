@@ -5,21 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MessageCircle, Send, Image as ImageIcon, X, CheckCircle, ThumbsUp, ThumbsDown, Star, XCircle, Plus, Trash2 } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
-import { 
-  collection, 
-  query, 
-  where, 
-  orderBy, 
-  onSnapshot, 
-  addDoc, 
-  serverTimestamp,
-  doc,
-  setDoc,
-  getDoc,
-  getDocs,
-  deleteDoc,
-  updateDoc
-} from "firebase/firestore";
+import { query, where, orderBy, onSnapshot, addDoc, serverTimestamp, setDoc, getDoc, getDocs, deleteDoc, updateDoc } from "firebase/firestore";
+import { workspaceCollection as collection, workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { toast } from "@/components/ui/Toaster";
 import { confirm } from "@/components/ui/ConfirmDialog";

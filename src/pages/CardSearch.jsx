@@ -1,3 +1,4 @@
+import { workspaceStorageKey } from "@/utils/vendorWorkspace";
 import { getGradeOptions, getGradeLabel, gradeForCompany, sameGrading } from "@/utils/grading";
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
@@ -107,13 +108,13 @@ export function CardSearch({ mode = "collector" }) {
   
   // Graded filter state - persist to localStorage per mode
   const [isGradedFilter, setIsGradedFilter] = useState(() => {
-    const stored = localStorage.getItem(`cardSearch_isGradedFilter_${mode}`);
+    const stored = localStorage.getItem(workspaceStorageKey(`cardSearch_isGradedFilter_${mode}`));
     return stored === 'true';
   });
   
   // Save graded filter preference to localStorage
   useEffect(() => {
-    localStorage.setItem(`cardSearch_isGradedFilter_${mode}`, isGradedFilter.toString());
+    localStorage.setItem(workspaceStorageKey(`cardSearch_isGradedFilter_${mode}`), isGradedFilter.toString());
   }, [isGradedFilter, mode]);
   
   const [gradedModalOpen, setGradedModalOpen] = useState(false);

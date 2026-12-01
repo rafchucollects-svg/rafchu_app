@@ -1,3 +1,4 @@
+import { workspaceFilePath } from "@/utils/vendorWorkspace";
 import { CLOUD_FUNCTIONS_BASE } from "@/utils/functionEndpoint";
 import { useState, useCallback } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -97,7 +98,7 @@ export function CardImageReplacer({ item, onImageUpdate, onClose }) {
         .replace(/[^a-zA-Z0-9]/g, "-")
         .toLowerCase();
       const filename = `${safeName}-${timestamp}.${ext}`;
-      const storageRef = ref(storage, `card-images/${user.uid}/${filename}`);
+      const storageRef = ref(storage, workspaceFilePath(`card-images/${user.uid}/${filename}`, user.uid));
       const snapshot = await uploadBytes(storageRef, blob, {
         contentType: blob.type || `image/${ext}`,
       });

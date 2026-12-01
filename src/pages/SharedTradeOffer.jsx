@@ -1,3 +1,4 @@
+import { sharedOfferRef } from "@/utils/workspaceFirestore";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,7 +7,7 @@ import { Package, Clock, User, AlertCircle, ShoppingCart } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { formatCurrency, convertCurrency, getConditionDisplayLabel } from "@/utils/cardHelpers";
 import { GradingBadge } from "@/components/GradingCompanyLogo";
-import { getDoc, doc } from "firebase/firestore";
+import { getDoc } from "firebase/firestore";
 
 /**
  * Shared Offer View (Read-only)
@@ -17,6 +18,7 @@ export function SharedTradeOffer() {
   const { db, currency } = useApp();
   const [searchParams] = useSearchParams();
   const offerId = searchParams.get("id");
+  const ownerId = searchParams.get("owner");
   
   const [offer, setOffer] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -36,7 +38,7 @@ export function SharedTradeOffer() {
         setLoading(true);
         setError(null);
         
-        const offerRef = doc(db, "tradeOffers", offerId);
+        const offerRef = sharedOfferRef(db, offerId, ownerId);
         const offerSnap = await getDoc(offerRef);
         
         if (!offerSnap.exists()) {
@@ -62,7 +64,7 @@ export function SharedTradeOffer() {
     };
 
     loadOffer();
-  }, [db, offerId]);
+  }, [db, offerId, ownerId]);
 
   // Format price in the offer's own currency (primary)
   const formatPrice = (value, originalCurrency) => {

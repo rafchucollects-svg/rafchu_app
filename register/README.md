@@ -10,6 +10,12 @@ In **Receive Rafchu stock**, copy the register ID. In the Rafchu app, open **Sto
 
 Use Find stock to look up individual copies, receive supplier lots, print labels or send stock for grading. Store products manages sealed packages and purchase orders. Open a till shift for cash transactions. Checkout supports multiple items and tenders. Pickups, Order fulfillment, Stock control and Shelf tags track physical operations. Finance and Activity & accounting provide stock valuation, journals, tax classifications, deposits and closing reports in euros. Store credit and Consignments track outstanding liabilities. Enter the owner's agreed percentage for each consignment.
 
+## Iida’s companion
+
+Use **Start Iida Register.command** to open Iida’s counter on local port 8776. Rafchu’s counter uses port 8775. The two processes read the same Rafchu owner login and keep separate ledgers, transfer IDs and integrations. Select the corresponding tab in the main app when exporting or importing stock.
+
+A shared Iida installation can use `iida_register:create_app()` on its own HTTPS host. Set `IIDA_REGISTER_OWNER_DB` to the Rafchu owner database and `IIDA_REGISTER_DB` to a separate persistent file for Iida. Use the prefix `IIDA_REGISTER_` for her origin and integrations.
+
 ## Integrations
 
 The bundled Pokémon catalog works locally. The standard background worker refreshes the public Cardmarket guide while the register runs. Cloud artwork recognition, licensed prices, order channels, mail, assistants and physical shelf-tag writers need their own configured services. Use `--no-worker` for offline use. The desktop address is reachable only from this computer. Use a shared installation for staff phones, assistants or public customer offers.

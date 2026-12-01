@@ -1,4 +1,5 @@
-import { doc, getDocFromServer } from "firebase/firestore";
+import { getDocFromServer } from "firebase/firestore";
+import { workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import { minorUnitScale, priceInput } from "@/utils/registerMoney";
 import { scannedEntry } from "@/utils/stockControl";
 import { useState, useRef } from "react";

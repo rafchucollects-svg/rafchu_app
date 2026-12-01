@@ -1,3 +1,4 @@
+import { workspaceFilePath } from "@/utils/vendorWorkspace";
 import { getGradeOptions, getGradeLabel } from "@/utils/grading";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { loadReconciliation } from "@/utils/reconciliationStore";
@@ -84,14 +85,8 @@ import {
   buildAccountantReportData,
   exportAccountantPackagePDF,
 } from "@/utils/accountantReport";
-import {
-  collection as fsCollection,
-  query,
-  orderBy,
-  getDocs,
-  doc,
-  writeBatch,
-} from "firebase/firestore";
+import { query, orderBy, getDocs, writeBatch } from "firebase/firestore";
+import { workspaceCollection as fsCollection, workspaceDoc as doc } from "@/utils/workspaceFirestore";
 
 async function prepareTransactionsForTaxEUR(transactions) {
   const ratesByDate = new Map();
@@ -1755,7 +1750,7 @@ function ShareholderLedgerTab() {
       // 2. Upload PDF to Firebase Storage
       const storage = getStorage();
       const pdfFileName = `bill_of_sale_${billDate}_${Date.now()}.pdf`;
-      const storageRef = ref(storage, `bill_of_sale/${user.uid}/${pdfFileName}`);
+      const storageRef = ref(storage, workspaceFilePath(`bill_of_sale/${user.uid}/${pdfFileName}`, user.uid));
       await uploadBytes(storageRef, pdfBlob, { contentType: "application/pdf" });
       const pdfUrl = await getDownloadURL(storageRef);
 

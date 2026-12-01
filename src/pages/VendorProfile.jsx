@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Store, MapPin, Instagram, Youtube, MessageCircle, ThumbsUp, Search, Package, Heart, Award } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import { formatCurrency, computeItemMetrics, getConditionColorClass, getConditionDisplayLabel } from "@/utils/cardHelpers";
-import { getDoc, doc, collection, query, where, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
+import { getDoc, query, where, getDocs, addDoc, serverTimestamp } from "firebase/firestore";
+import { workspaceDoc as doc, workspaceCollection as collection } from "@/utils/workspaceFirestore";
 
 /**
  * Vendor Profile Page

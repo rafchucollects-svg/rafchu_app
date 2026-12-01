@@ -1,3 +1,4 @@
+import { isIidaWorkspace } from "@/utils/vendorWorkspace";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import qrcode from "qrcode-generator";
@@ -63,7 +64,7 @@ function Label({ item, currency, close }) {
         <path d={code.path} fill="black" />
       </svg>
       <div>
-        <small>RAFCHU</small>
+        <small>{isIidaWorkspace() ? "IIDA" : "RAFCHU"}</small>
         <strong>{String(item.name || item.entryId)}</strong>
         <span>
           {[item.set, item.number && "#" + item.number, item.condition, item.language]

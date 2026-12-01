@@ -1,4 +1,5 @@
-import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { runTransaction, serverTimestamp } from "firebase/firestore";
+import { workspaceDoc as doc } from "./workspaceFirestore.js";
 import { verifyStatement } from "./registerTransfer";
 
 const unitIdPattern = /^(TK|CC)-[A-F0-9]{16}$/;

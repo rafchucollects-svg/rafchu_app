@@ -11,6 +11,7 @@
       button:'ticket-update-permission', command:'set_ticket_update', enable:'Allow editing shop tickets', remove:'Remove permission to edit tickets'},
   ];
   const tasks = [
+    {key:'business', label:'Instinct · Write business records', detail:'Allow the named Instinct connection to post the register’s business actions, including sales, buy-ins, prices, stock changes, till and financial records.', scopes:['business:write']},
     {key:'inventory', label:'Look up inventory', detail:'Search cards and read individual copy details.', scopes:['inventory:read']},
     {key:'history', label:'Read stock movements', detail:'Read recorded changes to physical inventory.', scopes:['events:read']},
     {key:'quotes', label:'Research purchase quotes', detail:'Receive Price checker requests and check Cardmarket listings for raw cards or Card Ladder sales for graded cards.', scopes:['buyins:read','buyins:submit']},
@@ -27,7 +28,7 @@
   }
 
   function scopesFor(agent) {
-    return agent.scopes || (agent.id.startsWith('buyer:') ? tasks[2].scopes : []);
+    return agent.scopes || (agent.id.startsWith('buyer:') ? ['buyins:read','buyins:submit'] : []);
   }
 
   function accessText(agent) {
@@ -169,6 +170,11 @@
           action(task.button, enabled ? task.remove : task.enable);
         return '<li class="setup-row"><div><strong>'+task.label+'</strong><p>'+task.detail+'</p></div>'+control+'</li>';
       }).join('')+'</ul>'+(hasTicketAccess ? action('copy-ticket-instructions','Copy group chat instructions') : '')+'</section>' : '';
+    const canWrite = scopes.includes('business:write');
+    const businessPermission = agent.active && agent.id === 'assistant:instinct' ?
+      '<section class="panel setup-panel"><h3>Business write access</h3>' +
+      (canWrite && scopes.length===1 ? '<p>Revoke access below to remove this connection.</p>' :
+        action('business-permission',canWrite ? 'Remove business write access' : 'Allow business writes'))+'</section>' : '';
     const quotePermission = agent.active && agent.id.startsWith('assistant:') ?
       '<section class="panel setup-panel"><h3>Open purchase quotes</h3><p>'+
       (mayOpen ? esc(displayName(agent.id))+' can open' : 'Allow '+esc(displayName(agent.id))+' to open')+
@@ -201,7 +207,7 @@
       '<p>'+esc(accessText(agent))+'</p><small>Client ID <code>'+esc(agent.id)+'</code></small>'+
       (agent.active && !tasks[2].scopes.every(scope=>scopesFor(agent).includes(scope)) ?
         '<p>To submit market evidence, create a connection with <strong>Research purchase quotes</strong> enabled.</p>' : '')+'</section>'+
-      ticketPermission+quotePermission+deliveryPanel(page.delivery.find(c=>c.id===agent.id))+config+
+      ticketPermission+businessPermission+quotePermission+deliveryPanel(page.delivery.find(c=>c.id===agent.id))+config+
       '<section class="panel setup-panel"><h3>Manage token</h3><p>'+
       (agent.active ? 'Replacing the token keeps the same permissions.' : 'This connection is inactive. Issue a replacement to reconnect with its existing permissions.')+
       '</p><div class="setup-actions">'+action('rotate',agent.active ? 'Replace token' : 'Issue replacement')+
@@ -350,6 +356,10 @@
       if (agent) detail(page, agent);
     } else if (op === 'check' || op === 'retry') {
       return update(page);
+    } else if (op === 'business-permission') {
+      const agent = page.selected;
+      return update(page,{action:'set_business_writer',id:agent.id,revision:agent.revision,
+        enabled:!scopesFor(agent).includes('business:write')});
     } else if (op === 'quote-permission') {
       const agent = page.selected;
       return update(page,{action:'set_quote_creation',id:agent.id,revision:agent.revision,

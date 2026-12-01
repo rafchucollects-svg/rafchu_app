@@ -1,11 +1,5 @@
-import {
-  collection,
-  doc,
-  getDocsFromServer,
-  onSnapshot,
-  runTransaction,
-  serverTimestamp,
-} from "firebase/firestore";
+import { getDocsFromServer, onSnapshot, runTransaction, serverTimestamp } from "firebase/firestore";
+import { workspaceCollection as collection, workspaceDoc as doc } from "./workspaceFirestore.js";
 import { computeClose, dailyTill } from "./tillClose.js";
 
 const transactions = (db, uid) => collection(db, "transactions", uid, "entries");

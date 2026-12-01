@@ -1,4 +1,6 @@
-import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { isIidaWorkspace } from "./vendorWorkspace";
+import { runTransaction, serverTimestamp } from "firebase/firestore";
+import { workspaceDoc as doc } from "./workspaceFirestore.js";
 import { prepareTransactionRecord } from "./cardHelpers";
 import { isConsignedItem } from "./consignmentHelpers";
 
@@ -103,6 +105,7 @@ export async function dispatchStock(db, uid, registerId, location, selected, ide
     format: "rafchu-stock-transfer-v1",
     ...identity,
     ownerUid: uid,
+    ...(isIidaWorkspace() ? { workspace: "iida" } : {}),
     registerId,
     location: location.trim(),
     lines,

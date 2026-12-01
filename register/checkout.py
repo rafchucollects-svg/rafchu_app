@@ -317,6 +317,8 @@ def _euro(cents):
 
 
 def print_html(receipt, demo=False):
+    from brand_settings import managed_workspace
+    register = 'Iida Register' if managed_workspace() == 'iida' else 'Rafchu Register'
     cells = []
     for item in receipt["items"]:
         details = " · ".join(filter(None, (
@@ -337,9 +339,9 @@ def print_html(receipt, demo=False):
     demo_label = '<strong>Demo receipt</strong>' if demo else ''
     sale_terms = '<p>All sales are final.</p>' if receipt.get("final_sale") else ''
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt {ref} · Rafchu Register</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt {ref} · {register}</title>
 <link rel="stylesheet" href="/static/checkout.css"><link rel="stylesheet" href="/static/feedback.css"><script defer src="/static/feedback.js"></script></head><body class="till-paper">
-<main><header><h1>Rafchu Register</h1>{demo_label}<h2>Sale receipt</h2><p>{ref}</p></header>
+<main><header><h1>{register}</h1>{demo_label}<h2>Sale receipt</h2><p>{ref}</p></header>
 <p>{date}<br>Served by {escape(receipt['operator'])}</p><table><thead><tr><th>Copy</th><th>EUR</th></tr></thead>
 <tbody>{''.join(cells)}</tbody></table><section><div><strong>Total</strong><strong>{_euro(receipt['total_cents'])}</strong></div>
 {tenders}</section>{sale_terms}<div class="print-actions"><button id="print" type="button">Print receipt</button><button type="button" data-feedback-page="Sale receipt">Feedback</button></div></main><script src="/static/labels.js"></script></body></html>"""

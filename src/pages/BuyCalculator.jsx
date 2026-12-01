@@ -1,3 +1,4 @@
+import { isIidaWorkspace, workspaceOfferLink, workspaceStorageKey } from "@/utils/vendorWorkspace";
 import { CounterDealReview } from "@/components/CounterDealReview";
 import { canTradeStock, reviewCounterDeal } from "@/utils/counterDeal";
 import { saveItemChanges } from "@/utils/inventoryStore";
@@ -15,7 +16,8 @@ import { ConditionSelect } from "@/components/CardComponents";
 import { GradingBadge } from "@/components/GradingCompanyLogo";
 import { computeTcgPrice, getCardmarketAvg, getCardmarketLowest, formatCurrency, cloneForFirestore, prepareTransactionRecord, computeItemMetrics, convertCurrency, getConditionDisplayLabel } from "@/utils/cardHelpers";
 import { mergePendingDeals, readPendingDealsFromStorage, updatePendingDeals } from "@/utils/pendingDealHelpers";
-import { collection, addDoc, doc, onSnapshot, getDocFromServer, runTransaction } from "firebase/firestore";
+import { addDoc, onSnapshot, getDocFromServer, runTransaction } from "firebase/firestore";
+import { workspaceCollection as collection, workspaceDoc as doc } from "@/utils/workspaceFirestore";
 import { toast } from "@/components/ui/Toaster";
 
 /**
@@ -61,7 +63,7 @@ export function BuyCalculator() {
   const [review, setReview] = useState(null);
   const loadedPending = useRef(new Map());
   const posting = useRef(false);
-  const recoveryKey = user?.uid ? `rafchu-counter-receipt-${user.uid}` : null;
+  const recoveryKey = user?.uid ? workspaceStorageKey(`rafchu-counter-receipt-${user.uid}`) : null;
 
   const [inventorySearchQuery, setInventorySearchQuery] = useState("");
   const [cashAmount, setCashAmount] = useState("");
@@ -176,7 +178,7 @@ export function BuyCalculator() {
         try {
           const local = readPendingDealsFromStorage(localStorage, user.uid);
           const queued = mergePendingDeals([local.buyDeals, [change.add]], buyDefaultPct);
-          localStorage.setItem(`buy_pending_${user.uid}`, JSON.stringify(queued));
+          localStorage.setItem(workspaceStorageKey(`buy_pending_${user.uid}`), JSON.stringify(queued));
           pendingMigrationUid.current = null;
           return { savedLocally: true };
         } catch { /* Report the original save failure below. */ }
@@ -218,8 +220,8 @@ export function BuyCalculator() {
           tx.set(docRef, { buyDeals: cloneForFirestore(migrated), tradeDeals: [], pendingDealsMigratedAt: Date.now() }, { merge: true });
         }).then(() => {
           try {
-            localStorage.removeItem(`buy_pending_${user.uid}`);
-            localStorage.removeItem(`trade_pending_${user.uid}`);
+            localStorage.removeItem(workspaceStorageKey(`buy_pending_${user.uid}`));
+            localStorage.removeItem(workspaceStorageKey(`trade_pending_${user.uid}`));
           } catch {
             // The remote copy is saved even if browser storage is unavailable.
           }
@@ -734,7 +736,7 @@ export function BuyCalculator() {
     const selectedItems = buyItems.filter(it => selectedIds.has(it.entryId));
     if (selectedItems.length === 0) return "";
     
-    const vendorName = userProfile?.username || userProfile?.displayName || "Buyer";
+    const vendorName = isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Buyer";
     let summary = `💰 Cash Offer from ${vendorName}\n`;
     summary += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
     summary += `📦 Cards I want to buy (${selectedItems.length}):\n\n`;
@@ -819,7 +821,7 @@ export function BuyCalculator() {
       const buyOffer = {
         type: "buy", // Distinguish from trade offers
         vendorId: user.uid,
-        vendorName: userProfile?.username || userProfile?.displayName || "Buyer",
+        vendorName: isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Buyer",
         vendorAvatar: userProfile?.photoURL || null,
         items: shareItems,
         totalValue: sharedValues?.total ?? selectedTotals.finalValue,
@@ -830,7 +832,7 @@ export function BuyCalculator() {
       };
       
       const docRef = await addDoc(collection(db, "tradeOffers"), buyOffer);
-      const link = `${window.location.origin}/trade-offer?id=${docRef.id}`;
+      const link = workspaceOfferLink(window.location.origin, docRef.id, user.uid);
       setShareLink(link);
       
     } catch (err) {
@@ -881,7 +883,7 @@ export function BuyCalculator() {
 
   const generateTextSummaryForItems = useCallback((items) => {
     if (items.length === 0) return "";
-    const vendorName = userProfile?.username || userProfile?.displayName || "Buyer";
+    const vendorName = isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Buyer";
     let summary = `💰 Cash Offer from ${vendorName}\n`;
     summary += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
     summary += `📦 Cards in this offer (${items.length}):\n\n`;
@@ -944,14 +946,14 @@ export function BuyCalculator() {
       });
       const buyOffer = {
         type: "buy", vendorId: user.uid,
-        vendorName: userProfile?.username || userProfile?.displayName || "Buyer",
+        vendorName: isIidaWorkspace() ? "Iida" : userProfile?.username || userProfile?.displayName || "Buyer",
         vendorAvatar: userProfile?.photoURL || null,
         items: shareItems, totalValue, currency,
         secondaryCurrency: secondaryCurrency || null,
         createdAt: Date.now(), expiresAt: Date.now() + (24 * 60 * 60 * 1000),
       };
       const docRef = await addDoc(collection(db, "tradeOffers"), buyOffer);
-      const link = `${window.location.origin}/trade-offer?id=${docRef.id}`;
+      const link = workspaceOfferLink(window.location.origin, docRef.id, user.uid);
       setSplitShareLinks(prev => ({ ...prev, [pct]: link }));
     } catch {
       toast.error("Failed to generate share link.");

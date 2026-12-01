@@ -1,7 +1,8 @@
+import { workspacePath } from "./vendorWorkspace.js";
 export const STOCK_CONTROL_PATH = "/vendor/stock-control";
 
 export function stockLabelLink(origin, id) {
-  const url = new URL(STOCK_CONTROL_PATH, origin);
+  const url = new URL(workspacePath(STOCK_CONTROL_PATH), origin);
   url.searchParams.set("entry", String(id));
   return url.href;
 }
@@ -10,7 +11,7 @@ export function scannedEntry(value, origin) {
   const text = String(value ?? "").trim();
   if (/^https?:\/\//i.test(text)) {
     const url = new URL(text);
-    if (url.origin !== origin || url.pathname !== STOCK_CONTROL_PATH || !url.searchParams.get("entry")) {
+    if (url.origin !== origin || url.pathname !== workspacePath(STOCK_CONTROL_PATH) || !url.searchParams.get("entry")) {
       throw new Error("Scan a Rafchu stock label or enter an inventory ID.");
     }
     return validId(url.searchParams.get("entry"));

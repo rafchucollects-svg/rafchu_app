@@ -17,3 +17,7 @@ def env(suffix, default=None):
     if suffix == 'DB' and 'RAFCHU_REGISTER_DB' not in os.environ:
         return str(data_dir() / 'register.sqlite3')
     return os.environ.get('RAFCHU_REGISTER_' + suffix, default)
+
+
+def managed_workspace():
+    return 'iida' if os.environ.get('RAFCHU_MANAGED_WORKSPACE') == 'iida' else 'rafchu'
