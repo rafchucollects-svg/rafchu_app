@@ -1,0 +1,3819 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Rafchu Register integration API",
+    "version": "1.0.0",
+    "description": "Shop-controlled service access. Prices are integer EUR cents. Tokens are issued separately to each integration."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "AgentBearer": []
+    }
+  ],
+  "paths": {
+    "/api/v1/capabilities": {
+      "get": {
+        "operationId": "get_capabilities",
+        "summary": "Discover operations granted to this client.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilityResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/founder-tickets": {
+      "get": {
+        "operationId": "list_founder_tickets",
+        "summary": "Find existing shop tickets.",
+        "description": "Search titles and descriptions before filing a new ticket. Lists newest IDs first by default. To see all matches, keep the same sort and filters and pass next_before as before until next_before is null.",
+        "x-keep-scope": "tickets:read",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "description": "Find a case-insensitive substring in the title or description."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todo",
+                "in_progress",
+                "done",
+                "open"
+              ]
+            },
+            "description": "Open includes to-do and in-progress tickets."
+          },
+          {
+            "name": "assignee",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rafchu",
+                "team"
+              ]
+            },
+            "description": "Include shared tickets assigned to this founder."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "assignee"
+              ]
+            },
+            "description": "Order by newest ticket or by assignee, newest first within each group."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/FounderTicketCursor"
+            },
+            "description": "Use the next_before value from the previous page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of matching tickets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderTicketPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The register declined the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "create_founder_ticket",
+        "summary": "Create a shop ticket from an agreed action.",
+        "description": "Create one ticket for a concrete commitment by Rafchu, Shop team, or both. When authorized to read tickets, search for the same commitment first and update a matching ticket when something changes. Put both assignees on the same ticket for shared work. If the action or assignee is unclear, ask for clarification in the chat. After success, share the ticket number and returned URL in the group.",
+        "x-keep-scope": "tickets:create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Use a stable key for the conversation, original message and action. Reuse the same key and JSON body on retry.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFounderTicket"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The recorded ticket and a link for its founders to open in Rafchu Register.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderTicketReceipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The register declined the request. A reused key with a different body returns 409.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/founder-tickets/{id}": {
+      "get": {
+        "operationId": "get_founder_ticket",
+        "summary": "Read a shop ticket and its latest revision.",
+        "x-keep-scope": "tickets:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FounderTicketId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The current ticket and its link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderTicketReceipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The register declined the request. An unknown ticket returns 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "update_founder_ticket",
+        "summary": "Update selected fields of an existing shop ticket.",
+        "description": "Send the revision you read and just the agreed changes. Include an optional Idempotency-Key to safely replay the same edit after a timeout. On a revision conflict (409), read the ticket again, reconcile concurrent changes and submit the revised edit with a fresh key.",
+        "x-keep-scope": "tickets:update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/FounderTicketId"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            },
+            "description": "A stable key unique to this edit. Reuse the same key and body to retrieve its original result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFounderTicket"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The ticket as saved by this edit and its link.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FounderTicketReceipt"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Outdated revision or key already used for a different edit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The register declined the request. An unknown ticket returns 404.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/inventory": {
+      "get": {
+        "operationId": "search_inventory",
+        "summary": "Search physical copies and capture a starting cursor for change tracking.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "inventory:read",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Card name, set, collector number, grade or inventory ID.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "Filter by inventory type.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "raw",
+                "graded",
+                "sealed",
+                "accessory"
+              ]
+            }
+          },
+          {
+            "name": "stock_class",
+            "in": "query",
+            "required": false,
+            "description": "Filter by stock classification. Unclassified includes legacy receipts.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "used",
+                "new",
+                "consigned",
+                "unclassified"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter by stock status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "in_stock",
+                "held",
+                "sold",
+                "written_off",
+                "returned_to_owner",
+                "opened"
+              ]
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "description": "Filter by physical location.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Exclusive copy ID from the preceding page.",
+            "schema": {
+              "type": "string",
+              "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum records to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/inventory/{card_id}": {
+      "get": {
+        "operationId": "get_copy",
+        "summary": "Read one physical copy and its current asking price.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "inventory:read",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "description": "Permanent inventory ID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/changes": {
+      "get": {
+        "operationId": "list_changes",
+        "summary": "Read physical-copy changes since the last committed event cursor.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "events:read",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Exclusive event cursor. Save next_after after processing this page.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum records to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/receipts": {
+      "post": {
+        "operationId": "receive_copy",
+        "summary": "Post one physical unit against an intake reference.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "inventory:receive",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One stable key per client and intended write. Reuse the identical key and body on retry.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pricing/targets": {
+      "get": {
+        "operationId": "list_pricing_targets",
+        "summary": "List available raw copies configured to follow observed Cardmarket listings.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "pricing:read",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Exclusive copy ID from the preceding page.",
+            "schema": {
+              "type": "string",
+              "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum records to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pricing/observations": {
+      "post": {
+        "operationId": "submit_listing_observation",
+        "summary": "Submit observed offers and apply or flag the lowest comparable item price.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "pricing:submit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One stable key per client and intended write. Reuse the identical key and body on retry.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListingObservation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buy-ins/printings": {
+      "get": {
+        "operationId": "search_buy_in_printings",
+        "summary": "Find a catalog printing for a price check.",
+        "description": "Search the shop's Pokémon catalog with the card name, printed collector number or set. Match the printed fraction and language. Use the chosen item's id as catalog_id and its canonical name, set_name, number and language when opening a quote. If several candidates fit, ask for the detail that distinguishes them.",
+        "x-keep-scope": "buyins:create",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Card name or search text. Supply at least one of q, number or set.",
+            "schema": {
+              "type": "string",
+              "maxLength": 160
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "description": "Collector number, optionally including the printed denominator.",
+            "schema": {
+              "type": "string",
+              "maxLength": 160
+            }
+          },
+          {
+            "name": "set",
+            "in": "query",
+            "description": "Set name or set ID.",
+            "schema": {
+              "type": "string",
+              "maxLength": 160
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "Catalog language, by name or code.",
+            "schema": {
+              "type": "string",
+              "default": "English"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 24 candidate printings. Narrow the search when more is true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyInPrintingSearch"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The search or credential could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buy-ins/quotes": {
+      "post": {
+        "operationId": "open_buy_in_quote",
+        "summary": "Open a price check for one printing and get the shop's cash and store-credit offers.",
+        "description": "Use search_buy_in_printings to match the photo, then supply the catalog_id and canonical printing fields with the physical finish, edition and condition. Ask for a close-up or clarification when a detail is uncertain. Open one quote per distinct printing and condition, keeping confirmed quantities in the chat. Use a stable key per quote. Use the returned offer amounts per copy and get_buy_in_quote to refresh them after submitting listing or sale evidence.",
+        "x-keep-scope": "buyins:create",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Reuse this key and the identical printing on retry.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenBuyInPrinting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A price-checker quote and the shop's per-copy offers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantBuyInQuote"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The register declined the request. A conflicting idempotency key returns 409.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buy-ins/quotes/{quote_id}": {
+      "get": {
+        "operationId": "get_buy_in_quote",
+        "summary": "Read a price check opened by this assistant and its current cash and store-credit offers.",
+        "description": "Read this assistant's quote after submitting an observation and before reporting the offer. Report cash_cents and credit_cents as separate EUR options per copy. Null amounts mean an offer is unavailable. For a collection, call get_buy_in_quote_totals with the confirmed quantities.",
+        "x-keep-scope": "buyins:create",
+        "parameters": [
+          {
+            "name": "quote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^BQ-[0-9A-F]{16}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The latest evidence, expiry and shop offers for this printing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantBuyInQuote"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The quote is unavailable to this credential or the register declined the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buy-ins/quote-totals": {
+      "post": {
+        "operationId": "get_buy_in_quote_totals",
+        "summary": "Calculate a collection's current cash and store-credit offers.",
+        "description": "Send the quote IDs opened by this assistant and the confirmed quantity for each. The register calculates both totals in EUR cents, applying the shop's current rates and per-copy rounding. Report cash_cents and credit_cents when complete is true. If false, report the priced subtotals and identify the cards in unpriced_quote_ids. This read-only preview accepts a JSON body without an idempotency key.",
+        "x-keep-scope": "buyins:create",
+        "x-keep-read-only": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyInQuoteTotalsInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "EUR totals for priced copies and the IDs of any quotes awaiting a usable price.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyInQuoteTotals"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The lines or credential could not be used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buy-ins/pending": {
+      "get": {
+        "operationId": "list_pending_buy_ins",
+        "summary": "Read expiring requests to research Cardmarket raw listings and Card Ladder graded sales.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingBuyIns"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "buyins:read",
+        "parameters": [
+          {
+            "name": "requested_only",
+            "in": "query",
+            "required": false,
+            "description": "Return only outstanding price-checker requests addressed to this credential.",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "after_id",
+            "in": "query",
+            "required": false,
+            "description": "Exclusive cursor returned by the previous page.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum records to return.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 30
+            }
+          }
+        ],
+        "description": "For addressed requests, set requested_only=true. Drain next_after_id, then restart at page one after the longer of poll_after_seconds and the interval supported by the host. The assistant runs the schedule. A card carrying request_id has been explicitly requested by a counter operator. Use get_buy_in_request for its current deal and return a fresh observation taken after requested_at, even if the card was checked before."
+      }
+    },
+    "/api/v1/buy-ins/requests/{request_id}": {
+      "get": {
+        "operationId": "get_buy_in_request",
+        "summary": "Read the exact cards on a price-checker request addressed to this assistant.",
+        "description": "For each pending card collect current evidence for its research_source and exact printing. Submit the observation with its quote_id to submit_buy_in_observation. Follow each card’s expiry.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^IR-[0-9A-F]{16}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved research request and the progress of each quote.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstinctResearchRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "buyins:read"
+      }
+    },
+    "/api/v1/buy-ins/observations": {
+      "post": {
+        "operationId": "submit_buy_in_observation",
+        "summary": "Return current Cardmarket listings or matching completed Card Ladder sales for a purchase quote.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyInQuote"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "buyins:submit",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One stable key per client and intended write. Reuse the identical key and body on retry.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BuyInObservation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feedback/claim": {
+      "post": {
+        "operationId": "feedback_claim",
+        "summary": "Claim the next eligible report or the submitted or approved revision named by a cloud task.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackClaimResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "feedback:work",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One stable key per client and intended write. Reuse the identical key and body on retry.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackClaimInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feedback/update": {
+      "post": {
+        "operationId": "feedback_update",
+        "summary": "Renew a lease, route a report to admin review, or record its verified deployment.",
+        "responses": {
+          "200": {
+            "description": "Successful operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackUpdateResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-keep-scope": "feedback:work",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "One stable key per client and intended write. Reuse the identical key and body on retry.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,160}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackUpdateInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/feedback/ready": {
+      "get": {
+        "operationId": "feedback_ready",
+        "summary": "List eligible feedback event identifiers for queue recovery.",
+        "x-keep-scope": "feedback:work",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible events in report number order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FeedbackEvent"
+                      }
+                    },
+                    "next_after": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "next_after"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "400 invalid request, 401 unknown token, 403 missing scope, 404 absent copy or route, 409 conflicting command or outdated data, 413 oversized body, 415 unsupported media type, 503 temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "AgentBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "FounderTicketCursor": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FounderTicketId"
+          },
+          {
+            "type": "string",
+            "pattern": "^(team|rafchu|shared|unassigned):[1-9][0-9]{0,17}$"
+          }
+        ]
+      },
+      "FounderTicketId": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 999999999999999999
+      },
+      "FounderAssignees": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 2,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "enum": [
+            "rafchu",
+            "team"
+          ]
+        }
+      },
+      "CreateFounderTicket": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "assignees": {
+            "$ref": "#/components/schemas/FounderAssignees"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Include only the context needed to carry out the agreed action."
+          }
+        },
+        "required": [
+          "title",
+          "assignees"
+        ],
+        "additionalProperties": false
+      },
+      "UpdateFounderTicket": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "title": {
+            "$ref": "#/components/schemas/CreateFounderTicket/properties/title"
+          },
+          "description": {
+            "$ref": "#/components/schemas/CreateFounderTicket/properties/description"
+          },
+          "assignees": {
+            "$ref": "#/components/schemas/FounderAssignees"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "done"
+            ]
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "minProperties": 2,
+        "additionalProperties": false
+      },
+      "FounderTicket": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/FounderTicketId"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "assignees": {
+            "$ref": "#/components/schemas/FounderAssignees"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "done"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "category": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "description",
+          "assignees",
+          "status",
+          "revision",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "FounderTicketPage": {
+        "type": "object",
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FounderTicket"
+            }
+          },
+          "next_before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FounderTicketCursor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "tickets",
+          "next_before"
+        ]
+      },
+      "FounderTicketReceipt": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "$ref": "#/components/schemas/FounderTicket"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "ticket",
+          "url"
+        ]
+      },
+      "InventoryItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "graded",
+              "sealed",
+              "accessory"
+            ]
+          },
+          "set_name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "finish": {
+            "type": "string"
+          },
+          "grading_company": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "product_sku": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "catalog_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "catalog_variant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cardmarket_id": {
+            "type": "string"
+          },
+          "cardladder_id": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "in_stock",
+              "held",
+              "sold",
+              "written_off",
+              "returned_to_owner",
+              "opened"
+            ]
+          },
+          "price_cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999999
+          },
+          "price_source": {
+            "type": "string"
+          },
+          "market_as_of": {
+            "type": "string"
+          },
+          "received_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR"
+            ]
+          },
+          "stock_class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "used",
+              "new",
+              "consigned",
+              null
+            ],
+            "description": "Intake ownership and tax classification. Null means awaiting classification."
+          },
+          "service_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Open grading or repair job for this copy, or null when it is not with a provider."
+          },
+          "online_available": {
+            "type": "boolean",
+            "description": "The register permits an online listing. False while away, held, sold, or awaiting post-service listing review."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "set_name",
+          "number",
+          "language",
+          "condition",
+          "finish",
+          "grading_company",
+          "grade",
+          "product_sku",
+          "catalog_id",
+          "catalog_variant",
+          "cardmarket_id",
+          "cardladder_id",
+          "location",
+          "status",
+          "price_cents",
+          "price_source",
+          "market_as_of",
+          "received_at",
+          "updated_at",
+          "currency",
+          "stock_class",
+          "service_id",
+          "online_available"
+        ]
+      },
+      "InventoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryItem"
+            }
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "as_of_event": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "next_after",
+          "as_of_event"
+        ]
+      },
+      "CopyResult": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/InventoryItem"
+          },
+          "as_of_event": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "item",
+          "as_of_event"
+        ]
+      },
+      "InventoryChange": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string"
+          },
+          "card_id": {
+            "type": "string",
+            "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "item": {
+            "$ref": "#/components/schemas/InventoryItem"
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "card_id",
+          "created_at",
+          "item"
+        ]
+      },
+      "ChangesPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryChange"
+            }
+          },
+          "next_after": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "as_of_event": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "next_after",
+          "has_more",
+          "as_of_event"
+        ]
+      },
+      "ReceiptInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "set_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "number": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "condition": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "finish": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "grading_company": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "grade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "cert_number": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "product_sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "catalog_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "graded",
+              "sealed",
+              "accessory"
+            ]
+          },
+          "cost_cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999999
+          },
+          "price_cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999999
+          },
+          "stock_class": {
+            "type": "string",
+            "enum": [
+              "used",
+              "new",
+              "consigned"
+            ],
+            "description": "Used with documented margin eligibility, new with normal VAT, or eligible own-name consignment."
+          },
+          "consignor_ref": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Stable consignor account code. Required for consigned units."
+          },
+          "appraised_market_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999999,
+            "description": "Optional appraisal per copy in euro cents."
+          },
+          "agreement_ref": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Reference to the signed consignment agreement, required for consigned units."
+          },
+          "owner_bps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "description": "Agreed share retained by the consignor, in basis points."
+          }
+        },
+        "required": [
+          "cost_cents",
+          "price_cents",
+          "location",
+          "reference"
+        ],
+        "additionalProperties": false,
+        "description": "One physical unit. Supply a name, catalog_id, or an existing sealed/accessory product_sku. Grade slabs with grading_company and grade. Reference the real intake document.",
+        "anyOf": [
+          {
+            "required": [
+              "name"
+            ]
+          },
+          {
+            "required": [
+              "catalog_id"
+            ]
+          },
+          {
+            "required": [
+              "product_sku"
+            ]
+          }
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "stock_class": {
+                  "const": "consigned"
+                }
+              },
+              "required": [
+                "stock_class"
+              ]
+            },
+            "then": {
+              "required": [
+                "consignor_ref",
+                "agreement_ref",
+                "owner_bps"
+              ],
+              "properties": {
+                "cost_cents": {
+                  "const": 0
+                }
+              }
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "consignor_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "agreement_ref"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "owner_bps"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "appraised_market_cents"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ReceiptResult": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/InventoryItem"
+          },
+          "event_id": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "item",
+          "event_id"
+        ]
+      },
+      "CapabilityResult": {
+        "type": "object",
+        "properties": {
+          "api_version": {
+            "type": "string",
+            "enum": [
+              "1"
+            ]
+          },
+          "openapi_url": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "inventory:read",
+                "events:read",
+                "inventory:receive",
+                "pricing:read",
+                "pricing:submit",
+                "buyins:read",
+                "buyins:submit",
+                "buyins:create",
+                "feedback:work",
+                "tickets:create",
+                "tickets:read",
+                "tickets:update"
+              ]
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "method": {
+                  "type": "string",
+                  "enum": [
+                    "GET",
+                    "POST",
+                    "PATCH"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "method",
+                "path",
+                "scope"
+              ]
+            }
+          }
+        },
+        "required": [
+          "api_version",
+          "openapi_url",
+          "client_id",
+          "scopes",
+          "capabilities"
+        ]
+      },
+      "PricingTarget": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "set_name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "finish": {
+            "type": "string"
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cardmarket_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "Decimal provider identifier as text."
+          },
+          "pricing_rule_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mapping_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "product_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Cardmarket product page for observing available offers."
+          }
+        },
+        "required": [
+          "card_id",
+          "name",
+          "set_name",
+          "number",
+          "language",
+          "condition",
+          "finish",
+          "variant",
+          "cardmarket_id",
+          "pricing_rule_revision",
+          "mapping_revision",
+          "product_url"
+        ]
+      },
+      "TargetPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PricingTarget"
+            }
+          },
+          "next_after": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "next_after"
+        ]
+      },
+      "ListingOffer": {
+        "type": "object",
+        "properties": {
+          "article_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "Decimal provider identifier as text."
+          },
+          "seller_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "Decimal provider identifier as text."
+          },
+          "price_cents": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999999999999,
+            "description": "EUR item price excluding shipping."
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "condition": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "finish": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "listing_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 1500,
+            "description": "Public HTTPS Cardmarket Pokémon product page. Include the offer anchor if available."
+          },
+          "cardmarket_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "Decimal provider identifier as text."
+          },
+          "available": {
+            "type": "boolean",
+            "default": true
+          },
+          "graded": {
+            "type": "boolean",
+            "default": false
+          },
+          "signed": {
+            "type": "boolean",
+            "default": false
+          },
+          "altered": {
+            "type": "boolean",
+            "default": false
+          },
+          "seller_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Public seller handle when available."
+          },
+          "own_listing": {
+            "type": "boolean",
+            "description": "Identify the shop’s own offers. Required when the store seller ID is unknown or this offer has no seller ID. Known shop matches are always excluded."
+          }
+        },
+        "required": [
+          "article_id",
+          "price_cents",
+          "language",
+          "condition",
+          "finish",
+          "variant",
+          "listing_url"
+        ],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "seller_id"
+            ]
+          },
+          {
+            "required": [
+              "seller_name",
+              "own_listing"
+            ]
+          }
+        ]
+      },
+      "ListingObservation": {
+        "type": "object",
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+          },
+          "cardmarket_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "Decimal provider identifier as text."
+          },
+          "mapping_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR"
+            ]
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingOffer"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "card_id",
+          "cardmarket_id",
+          "mapping_revision",
+          "observed_at",
+          "currency",
+          "offers"
+        ],
+        "additionalProperties": false,
+        "description": "Use a current observation from the previous 24 hours. Compare item-only prices in EUR for the same raw product, finish, variant, language and condition. Each article must be unique. Only use offers you can identify."
+      },
+      "PriceResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "queued_for_review"
+            ]
+          },
+          "card_id": {
+            "type": "string",
+            "pattern": "^(TK|CC)-[0-9A-F]{16}$"
+          },
+          "price_cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999999
+          },
+          "asking_price_cents": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999999
+          },
+          "evidence_ref": {
+            "type": "string",
+            "pattern": "^cm-list:[a-f0-9]{64}$"
+          },
+          "eligible_offers": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "event_id": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "review_id": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "status",
+          "card_id",
+          "price_cents",
+          "asking_price_cents",
+          "evidence_ref",
+          "eligible_offers"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "BuyInPrintingSearch": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "Use this value as catalog_id when opening a quote."
+                },
+                "name": {
+                  "type": "string"
+                },
+                "set_name": {
+                  "type": "string"
+                },
+                "number": {
+                  "type": "string"
+                },
+                "official_count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "language": {
+                  "type": "string"
+                },
+                "image_url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "set_name",
+                "number",
+                "language"
+              ]
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "source_revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "more",
+          "source_revision"
+        ]
+      },
+      "OpenBuyInPrinting": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "raw",
+              "graded"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "set_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Printed collector number. For a catalog match use the catalog's number, for example 088."
+          },
+          "language": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "finish": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Physical finish, for example Normal, Holo or Reverse holo."
+          },
+          "condition": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Condition for this copy, for example NM. Required for raw cards."
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300,
+            "description": "Physical edition, treatment or stamp when applicable."
+          },
+          "catalog_id": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional confirmed Rafchu Register catalog ID for this printing."
+          },
+          "cardmarket_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "Confirmed Cardmarket product ID for a raw printing. When unknown, use kind raw and omit this field."
+          },
+          "grading_company": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "grade": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "cardladder_id": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Optional confirmed Card Ladder printing ID for a graded card."
+          }
+        },
+        "required": [
+          "name",
+          "set_name",
+          "language",
+          "finish"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "kind"
+            ]
+          },
+          {
+            "required": [
+              "cardmarket_id"
+            ]
+          }
+        ],
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "graded"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        "then": {
+          "required": [
+            "grading_company",
+            "grade"
+          ],
+          "not": {
+            "required": [
+              "cardmarket_id"
+            ]
+          }
+        },
+        "else": {
+          "required": [
+            "condition"
+          ],
+          "properties": {
+            "condition": {
+              "minLength": 1
+            }
+          },
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "grading_company"
+                ]
+              },
+              {
+                "required": [
+                  "grade"
+                ]
+              },
+              {
+                "required": [
+                  "cardladder_id"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "AssistantBuyInQuote": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/BuyInQuote"
+          }
+        ],
+        "type": "object",
+        "properties": {
+          "offer": {
+            "type": "object",
+            "description": "Shop buy-in offers per copy in EUR cents at the current rate revision. Null amounts indicate a missing eligible price or an expired quote.",
+            "properties": {
+              "currency": {
+                "const": "EUR"
+              },
+              "market_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "cash_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "credit_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "cash_bps": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              "credit_bps": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              "rates_revision": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "currency",
+              "market_cents",
+              "cash_cents",
+              "credit_cents",
+              "cash_bps",
+              "credit_bps",
+              "rates_revision"
+            ]
+          }
+        },
+        "required": [
+          "offer"
+        ]
+      },
+      "BuyInQuoteTotalsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "description": "One line per distinct quote ID. The collection may contain up to 5,000 copies across all lines.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "quote_id": {
+                  "type": "string",
+                  "pattern": "^BQ-[0-9A-F]{16}$"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000
+                }
+              },
+              "required": [
+                "quote_id",
+                "quantity"
+              ]
+            }
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "BuyInQuoteTotals": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "const": "EUR"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "cash_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "credit_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "priced_cash_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "priced_credit_cents": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unpriced_quote_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^BQ-[0-9A-F]{16}$"
+            }
+          }
+        },
+        "required": [
+          "currency",
+          "complete",
+          "cash_cents",
+          "credit_cents",
+          "priced_cash_cents",
+          "priced_credit_cents",
+          "unpriced_quote_ids"
+        ]
+      },
+      "BuyInPrinting": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "set_name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "finish": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "cardmarket_id": {
+            "type": "string"
+          },
+          "catalog_id": {
+            "type": "string"
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "raw",
+              "graded"
+            ]
+          },
+          "grading_company": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "cardladder_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "set_name",
+          "number",
+          "language",
+          "finish",
+          "condition",
+          "catalog_id",
+          "variant"
+        ]
+      },
+      "BuyInQuote": {
+        "type": "object",
+        "properties": {
+          "quote_id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "observed",
+              "no_comparables",
+              "expired",
+              "offline"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "printing": {
+            "$ref": "#/components/schemas/BuyInPrinting"
+          },
+          "listing_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "condition_low": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "EUR Cardmarket low reported by the API for the selected raw printing, language and condition.",
+            "properties": {
+              "low_cents": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "condition": {
+                "type": "string"
+              },
+              "currency": {
+                "const": "EUR"
+              },
+              "language": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "source_url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "observed_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "cardmarket_id": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              }
+            }
+          },
+          "guide": {
+            "description": "Daily product-level price guide across conditions, for reference.",
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "trend_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "low_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "as_of": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_url": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": []
+          },
+          "live": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "observed_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "eligible_offers": {
+                "type": "integer"
+              },
+              "sampled_offers": {
+                "type": "integer"
+              },
+              "lowest_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "second_cents": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "listing_url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sample_scope": {
+                "type": "string"
+              }
+            }
+          },
+          "difference_cents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tcgplayer": {
+            "$ref": "#/components/schemas/USMarketReference"
+          },
+          "market_depth": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "enum": [
+                  "pending",
+                  "thin",
+                  "sufficient"
+                ]
+              },
+              "distinct_sellers": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "minimum_sellers": {
+                "type": "integer"
+              },
+              "show_secondary": {
+                "type": "boolean"
+              }
+            }
+          },
+          "market_cents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "market_inputs": {
+            "type": "array",
+            "description": "Source inputs for the EUR market value per card. Counter-initiated Near Mint raw quotes use the midpoint when both markets are available. Customer offers wait for their assigned research, then select one source: the lowest matching Cardmarket listing, mapped-condition TCGplayer listing, condition-specific API low, or the edition Market Price for Near Mint.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "marketplace": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "amount_cents": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "currency": {
+                  "const": "EUR"
+                }
+              },
+              "required": [
+                "marketplace",
+                "source",
+                "amount_cents",
+                "currency"
+              ]
+            }
+          },
+          "market_source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "listings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "price_cents": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999999999999,
+                  "description": "EUR item price excluding shipping."
+                },
+                "article_id": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,17}$",
+                  "description": "Decimal provider identifier as text."
+                },
+                "seller_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Public seller handle when available."
+                },
+                "seller_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[1-9][0-9]{0,17}$",
+                  "description": "Decimal provider identifier as text."
+                },
+                "listing_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "maxLength": 1500,
+                  "description": "Public HTTPS Cardmarket Pokémon product page. Include the offer anchor if available."
+                }
+              },
+              "required": [
+                "price_cents",
+                "article_id",
+                "listing_url"
+              ]
+            }
+          },
+          "cardladder": {
+            "$ref": "#/components/schemas/CardLadderSummary"
+          },
+          "cardladder_feed": {
+            "$ref": "#/components/schemas/CardLadderSummary"
+          }
+        },
+        "required": [
+          "quote_id",
+          "status",
+          "printing",
+          "expires_at",
+          "listing_url"
+        ]
+      },
+      "PendingBuyIns": {
+        "type": "object",
+        "properties": {
+          "poll_after_seconds": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Suggested interval before the next polling cycle. Included for requested_only=true."
+          },
+          "quotes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuyInRequest"
+            }
+          },
+          "next_after_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "quotes",
+          "next_after_id"
+        ]
+      },
+      "BuyInObservation": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CardmarketBuyInObservation"
+          },
+          {
+            "$ref": "#/components/schemas/CardLadderObservation"
+          }
+        ]
+      },
+      "BuyInRequest": {
+        "type": "object",
+        "properties": {
+          "tcgplayer_lookup": {
+            "type": "object",
+            "description": "For customer submissions, check this TCGplayer tier if no comparable Cardmarket listing was found. A null tier means there is no corresponding TCGplayer condition.",
+            "properties": {
+              "condition": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "product_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "product_url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uri"
+              }
+            }
+          },
+          "quote_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "printing": {
+            "$ref": "#/components/schemas/BuyInPrinting"
+          },
+          "listing_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uri"
+          },
+          "research_source": {
+            "enum": [
+              "cardmarket",
+              "cardladder"
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "pattern": "^IR-[0-9A-F]{16}$"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "page_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "api_url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "quote_id",
+          "printing",
+          "created_at",
+          "expires_at",
+          "listing_url"
+        ]
+      },
+      "USMarketReference": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "A dated sales-based TCGplayer benchmark for the matched printing. Older quotes have no captured benchmark.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ]
+          },
+          "market_cents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "eur_cents": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Euro equivalent of the captured USD Market Price in minor units."
+          },
+          "fx": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "source_url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "as_of": {
+                "type": "string",
+                "format": "date"
+              },
+              "usd_per_eur": {
+                "type": "string",
+                "description": "US dollars per one euro at the ECB reference rate."
+              }
+            },
+            "required": [
+              "source",
+              "source_url",
+              "as_of",
+              "usd_per_eur"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "price_type": {
+            "type": "string"
+          },
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "FeedbackReport": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "bug",
+              "idea",
+              "other"
+            ]
+          },
+          "source": {
+            "enum": [
+              "guest",
+              "demo",
+              "store"
+            ]
+          },
+          "reporter": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "review",
+              "approved",
+              "working",
+              "deployed",
+              "dismissed"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "note": {
+            "type": "string"
+          },
+          "approval_note": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "page",
+          "message",
+          "category",
+          "source",
+          "reporter",
+          "status",
+          "revision",
+          "note",
+          "approval_note",
+          "release",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "FeedbackClaimInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          },
+          {
+            "$ref": "#/components/schemas/FeedbackEvent"
+          }
+        ]
+      },
+      "FeedbackClaimResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "null"
+              },
+              "disposition": {
+                "type": "string",
+                "enum": [
+                  "obsolete"
+                ]
+              }
+            },
+            "required": [
+              "item"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "item": {
+                "$ref": "#/components/schemas/FeedbackReport"
+              },
+              "lease": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              },
+              "expires_at": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "item",
+              "lease",
+              "expires_at"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "FeedbackUpdateInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "lease": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 1600,
+                "minLength": 1
+              },
+              "action": {
+                "const": "renew"
+              }
+            },
+            "required": [
+              "id",
+              "lease",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "lease": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 1600,
+                "minLength": 1
+              },
+              "action": {
+                "const": "review"
+              }
+            },
+            "required": [
+              "id",
+              "lease",
+              "note",
+              "action"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "lease": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$"
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 1600,
+                "minLength": 1
+              },
+              "action": {
+                "const": "deployed"
+              },
+              "release": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              }
+            },
+            "required": [
+              "id",
+              "lease",
+              "note",
+              "action",
+              "release"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "FeedbackUpdateResult": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/FeedbackReport"
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "item"
+        ],
+        "additionalProperties": false
+      },
+      "MatchedBuyInPrinting": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "set_name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "finish": {
+            "type": "string"
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "set_name",
+          "number",
+          "language",
+          "finish",
+          "variant"
+        ],
+        "additionalProperties": false,
+        "description": "Read the exact printing details at the source. Include these fields when identifying a previously unmapped Cardmarket or Card Ladder product."
+      },
+      "CardmarketBuyInObservation": {
+        "type": "object",
+        "properties": {
+          "tcgplayer_sample": {
+            "$ref": "#/components/schemas/TCGplayerSample"
+          },
+          "quote_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "EUR"
+            ]
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingOffer"
+            },
+            "minItems": 0,
+            "maxItems": 100
+          },
+          "cardmarket_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$",
+            "description": "Product identified by the assistant when absent from the request."
+          },
+          "matched_printing": {
+            "$ref": "#/components/schemas/MatchedBuyInPrinting"
+          }
+        },
+        "required": [
+          "quote_id",
+          "observed_at",
+          "currency",
+          "offers"
+        ],
+        "additionalProperties": false,
+        "description": "Submit a fresh EUR item-price sample from an authorized listing source for this pending quote. Use an empty offers array only after observing that no listings qualified. Supply actual observation time and seller identity."
+      },
+      "TCGplayerSample": {
+        "type": "object",
+        "description": "Optional fallback for customer requests with a tcgplayer_lookup tier. Read the exact edition on TCGplayer. Submit current raw item listings excluding shipping. The register selects the lowest available matching offer.",
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,17}$"
+          },
+          "matched_printing": {
+            "$ref": "#/components/schemas/MatchedBuyInPrinting"
+          },
+          "currency": {
+            "const": "USD"
+          },
+          "fx": {
+            "type": "object",
+            "description": "Provide a documented USD per EUR rate when submitting priced listings. The register prefers the dated ECB rate captured with its own API price when available.",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "as_of": {
+                "type": "string",
+                "format": "date"
+              },
+              "usd_per_eur": {
+                "type": "string",
+                "pattern": "^[0-9]{1,3}(\\.[0-9]{1,8})?$"
+              }
+            },
+            "required": [
+              "source",
+              "as_of",
+              "usd_per_eur"
+            ],
+            "additionalProperties": false
+          },
+          "offers": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "listing_id": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,17}$"
+                },
+                "seller_name": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "price_cents": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 999999999999
+                },
+                "condition": {
+                  "type": "string",
+                  "description": "TCGplayer's condition, e.g. Lightly Played or LP."
+                },
+                "language": {
+                  "type": "string"
+                },
+                "finish": {
+                  "type": "string"
+                },
+                "variant": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "own_listing": {
+                  "type": "boolean"
+                },
+                "available": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "graded": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "signed": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "altered": {
+                  "type": "boolean",
+                  "default": false
+                }
+              },
+              "required": [
+                "listing_id",
+                "seller_name",
+                "price_cents",
+                "condition",
+                "language",
+                "finish",
+                "variant",
+                "own_listing"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "product_id",
+          "matched_printing",
+          "currency",
+          "offers"
+        ],
+        "additionalProperties": false
+      },
+      "CardLadderSale": {
+        "type": "object",
+        "properties": {
+          "cardladder_id": {
+            "type": "string"
+          },
+          "grading_company": {
+            "type": "string"
+          },
+          "grade": {
+            "type": "string"
+          },
+          "sale_id": {
+            "type": "string"
+          },
+          "sold_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amount": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Positive decimal amount."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Za-z]{3}$"
+          },
+          "eur_per_unit": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Positive decimal amount."
+          },
+          "fx_source": {
+            "type": "string"
+          },
+          "sale_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Optional HTTPS link to the Card Ladder sale."
+          }
+        },
+        "required": [
+          "cardladder_id",
+          "grading_company",
+          "grade",
+          "sale_id",
+          "sold_at",
+          "amount",
+          "currency"
+        ],
+        "additionalProperties": false
+      },
+      "CardLadderObservation": {
+        "type": "object",
+        "properties": {
+          "quote_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cardladder_id": {
+            "type": "string",
+            "description": "Include the exact Card Ladder reference when reporting sales."
+          },
+          "matched_printing": {
+            "$ref": "#/components/schemas/MatchedBuyInPrinting"
+          },
+          "sales": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/CardLadderSale"
+            }
+          }
+        },
+        "required": [
+          "quote_id",
+          "observed_at",
+          "sales"
+        ],
+        "additionalProperties": false,
+        "description": "Report actual completed single-card sales from authorized Card Ladder access. Match the printing, grading company and grade. Include a documented EUR conversion rate and source for non-EUR sales. An empty sample means the source was checked and no matches were found."
+      },
+      "CardLadderSummary": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "available",
+              "no_comparables",
+              "unavailable",
+              "offline"
+            ]
+          },
+          "cardladder_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "median_cents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sale_id": {
+                  "type": "string"
+                },
+                "sold_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "description": "Positive decimal amount."
+                },
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{3}$"
+                },
+                "eur_per_unit": {
+                  "type": [
+                    "number",
+                    "string"
+                  ],
+                  "description": "Positive decimal amount."
+                },
+                "fx_source": {
+                  "type": "string"
+                },
+                "sale_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "Optional HTTPS link to the Card Ladder sale."
+                },
+                "eur_cents": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "status",
+          "detail",
+          "median_cents",
+          "sales"
+        ]
+      },
+      "FeedbackEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "revision"
+        ],
+        "additionalProperties": false
+      },
+      "InstinctResearchRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^IR-[0-9A-F]{16}$"
+          },
+          "page_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "api_url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "target_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "delivery": {
+            "enum": [
+              "queued",
+              "sending",
+              "delivered",
+              "failed"
+            ]
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "partial",
+              "completed",
+              "expired"
+            ]
+          },
+          "card_count": {
+            "type": "integer"
+          },
+          "completed_count": {
+            "type": "integer"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/BuyInRequest"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "pending",
+                        "completed",
+                        "expired"
+                      ]
+                    },
+                    "observed_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "observed_at"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "page_url",
+          "api_url",
+          "target_id",
+          "created_at",
+          "expires_at",
+          "delivery",
+          "status",
+          "card_count",
+          "completed_count",
+          "cards"
+        ]
+      }
+    }
+  }
+}

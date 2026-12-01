@@ -44,6 +44,12 @@ const ExpenseTracker = lazyPage(() => import("./pages/ExpenseTracker"), "Expense
 const SharedTradeOffer = lazyPage(() => import("./pages/SharedTradeOffer"), "SharedTradeOffer");
 const StorySaleGenerator = lazyPage(() => import("./pages/StorySaleGenerator"), "StorySaleGenerator");
 
+const VendorCheckout = lazyPage(() => import("./pages/VendorCheckout"), "VendorCheckout");
+const VendorStockControl = lazyPage(() => import("./pages/VendorStockControl"), "VendorStockControl");
+const ShopRegister = lazyPage(() => import("./pages/ShopRegister"), "ShopRegister");
+const StockTransfer = lazyPage(() => import("./pages/StockTransfer"), "StockTransfer");
+const TillClose = lazyPage(() => import("./pages/TillClose"), "TillClose");
+
 // Minimal loading UI shown while a route chunk is fetched
 function RouteLoading() {
   return (
@@ -181,6 +187,11 @@ export function createAppRouter(authHandlers) {
               path: "search",
               element: <Route><VendorAccessGuard><CardSearch mode="vendor" /></VendorAccessGuard></Route>,
             },
+            { path: "checkout", element: <Route><VendorAccessGuard><VendorCheckout /></VendorAccessGuard></Route> },
+            { path: "stock-control", element: <Route><VendorAccessGuard><VendorStockControl /></VendorAccessGuard></Route> },
+            { path: "shop-register", element: <Route><VendorAccessGuard><ShopRegister /></VendorAccessGuard></Route> },
+            { path: "stock-transfer", element: <Route><VendorAccessGuard><StockTransfer /></VendorAccessGuard></Route> },
+            { path: "till-close", element: <Route><VendorAccessGuard><TillClose /></VendorAccessGuard></Route> },
             {
               path: "inventory",
               element: <Route><VendorAccessGuard><MyInventory /></VendorAccessGuard></Route>,

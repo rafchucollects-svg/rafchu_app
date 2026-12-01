@@ -384,6 +384,26 @@ service cloud.firestore {
     match /tax_loss_carry/{uid}/years/{id} { allow read, write: if isOwner(uid); }
     match /tax_mileage/{uid}/trips/{id} { allow read, write: if isOwner(uid); }
     match /tax_benefits/{uid}/entries/{id} { allow read, write: if isOwner(uid); }
+    match /collections/{uid}/stockControl/{id} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && (id == 'locations' || request.resource.data.kind in ['move', 'stocktake']);
+      allow update: if isOwner(uid) && (id == 'locations' ||
+        (resource.data.kind == 'stocktake' && resource.data.status == 'open' && (
+          (request.resource.data.status == 'open'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['observations', 'revision'])) ||
+          (request.resource.data.status == 'closed' &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closing', 'status', 'closedAt'])))));
+    }
+    match /collections/{uid}/tillCloses/{id} { allow read, create: if isOwner(uid); }
+    match /collections/{uid}/registerTransfers/{id} {
+      allow read, create: if isOwner(uid);
+      allow update: if isOwner(uid) && resource.data.status == 'dispatched'
+        && ((request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']))
+        || (request.resource.data.status == 'received'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'receivedAt', 'registerUnits'])));
+    }
+    match /collections/{uid}/registerReceipts/{id} { allow read, create: if isOwner(uid); }
     match /collections/{uid}/trash/{id} { allow read, write: if isOwner(uid); }
     match /collector_collections/{uid}/trash/{id} { allow read, write: if isOwner(uid); }
 

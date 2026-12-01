@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:companion && npm run build:cardmarket && vite build",
+    "build": "npm run build:companion && npm run build:cardmarket && npm run build:register && vite build",
     "build:companion": "node scripts/build-cardladder-companion.mjs",
     "lint": "eslint src functions/*.js tests/*.mjs scripts/*.js vite.config.js eslint.config.js",
     "preview": "vite preview",
@@ -15,8 +15,11 @@
     "seed": "node scripts/seed-emulator-data.js",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:rules": "npm exec --yes --package firebase-tools@15.29.0 -- firebase emulators:exec --only firestore --project demo-rafchu-review \"node --test tests/firestore.rules.test.mjs\"",
-    "build:cardmarket": "node scripts/build-cardmarket-companion.mjs"
+    "test:rules": "npm exec --yes --package firebase-tools@15.29.0 -- firebase emulators:exec --only firestore --project demo-rafchu-review \"node --test tests/firestore.rules.test.mjs && npm run test:vendor-records\"",
+    "build:cardmarket": "node scripts/build-cardmarket-companion.mjs",
+    "build:register": "python3 scripts/package-register.py",
+    "test:vendor-records": "node --test tests/vendor-stock-and-till.integration.mjs && vitest run src/utils/counterDeal.emulator.test.js src/utils/registerTransfer.emulator.test.js",
+    "test:register": "cd register && python3 -B -m unittest discover -s tests"
   },
   "dependencies": {
     "@dataconnect/generated": "file:src/dataconnect-generated",
@@ -25,6 +28,7 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",
     "lucide-react": "^0.545.0",
+    "qrcode-generator": "2.0.4",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-router-dom": "^6.26.0",

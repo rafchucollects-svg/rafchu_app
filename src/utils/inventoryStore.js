@@ -1,3 +1,4 @@
+import { normalizePendingDeal } from "./pendingDealHelpers.js";
 import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
 
 // Firestore maps and locally imported cards can have different key orders.
@@ -18,6 +19,9 @@ export function mergeItemChanges(before, after, latest) {
   const current = new Map(latest.map(item => [item.entryId, item]));
   if ([...before, ...after, ...latest].some(item => !item.entryId)) {
     throw new Error("Some cards are still loading their IDs. Refresh before saving.");
+  }
+  if (previous.size !== before.length || desired.size !== after.length || current.size !== latest.length) {
+    throw new Error("Inventory contains duplicate entry IDs. Resolve those entries before saving.");
   }
   for (const [id, old] of previous) {
     const next = desired.get(id);
@@ -56,6 +60,47 @@ export async function saveItemChanges(ref, before, after, metadata = {}, deal = 
       const latest = snapshot.data()?.items || [];
       const pendingRef = deal?.pendingId != null ? doc(ref.firestore, "pendingDeals", ref.id) : null;
       const pending = pendingRef ? await transaction.get(pendingRef) : null;
+      if (deal?.agreement) {
+        const receipt = await transaction.get(deal.ref);
+        if (receipt.exists()) {
+          if (receipt.data().agreementId !== deal.id) throw new Error("A different receipt already uses this reference.");
+          return latest;
+        }
+        if (snapshot.data()?.currency && snapshot.data().currency !== deal.payload.currency) throw new Error("The inventory currency changed. Reopen this deal and review the current amounts.");
+        for (const expected of before) {
+          if (!equal(expected, latest.find(item => item.entryId === expected.entryId))) {
+            throw new Error("Outgoing stock changed after review. Reopen the trade and review the current copies.");
+          }
+        }
+      }
+      let pendingBuys = pending?.data()?.buyDeals || [];
+      let pendingTrades = pending?.data()?.tradeDeals || [];
+      if (pendingRef && deal.agreement) {
+        for (const { expected, selectedIds } of deal.agreement.pending) {
+          const expectedDeal = normalizePendingDeal(expected);
+          const matches = entry => normalizePendingDeal(entry)?.id === expectedDeal.id;
+          const saved = pendingBuys.find(matches) || pendingTrades.find(matches);
+          if (!saved) throw new Error("This pending deal has already changed or been completed on another device.");
+          const savedDeal = normalizePendingDeal(saved);
+          if (Number(expectedDeal.revision || 0) !== Number(savedDeal.revision || 0)) throw new Error("This draft was edited on another device. Reload it before posting.");
+          const selected = new Set(selectedIds);
+          const signature = line => {
+            const { addedAt: _addedAt, ...rest } = line;
+            return rest;
+          };
+          for (const id of selected) {
+            const previous = expectedDeal.items.find(item => item.entryId === id);
+            const live = savedDeal.items.find(item => item.entryId === id);
+            if (!previous || !live || !equal(signature(previous), signature(live))) throw new Error("A pending deal line changed after loading. Reload it before posting.");
+          }
+          const rest = savedDeal.items.filter(item => !selected.has(item.entryId));
+          pendingBuys = pendingBuys.filter(entry => !matches(entry));
+          pendingTrades = pendingTrades.filter(entry => !matches(entry));
+          if (rest.length) pendingBuys.push({ ...savedDeal, items: rest, revision: Number(savedDeal.revision || 0) + 1, totalValue: null, negotiatedTotal: "", tradeTerms: null });
+        }
+      } else if (pendingRef) {
+        pendingBuys = pendingBuys.filter(entry => entry.id !== deal.pendingId);
+      }
       const items = mergeItemChanges(before, after, latest);
       const removed = latest.filter(item => !items.some(next => next.entryId === item.entryId));
       for (const item of deal ? [] : removed) {
@@ -64,7 +109,8 @@ export async function saveItemChanges(ref, before, after, metadata = {}, deal = 
       transaction.set(ref, { ...metadata, items }, { merge: true });
       if (deal) transaction.set(deal.ref, deal.payload);
       if (pendingRef) transaction.set(pendingRef, {
-        buyDeals: (pending.data()?.buyDeals || []).filter(entry => entry.id !== deal.pendingId),
+        buyDeals: pendingBuys,
+        ...(deal.agreement ? { tradeDeals: pendingTrades } : {}),
         pendingDealsUpdatedAt: Date.now(),
       }, { merge: true });
       return items;

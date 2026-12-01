@@ -1,0 +1,10 @@
+.research-page {max-width:48rem;margin:0 auto;padding:clamp(1rem,4vw,3rem)}
+.research-page header {margin:1.5rem 0}
+.research-page h1 {color:var(--blue);font-size:clamp(1.8rem,5vw,2.5rem)}
+.research-page h2 {font-size:1.1rem}
+.research-page .panel {padding:1.25rem}
+.research-page ul {margin:.75rem 0 0;padding:0;list-style:none}
+.research-page li {padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.research-page li p,.research-page header p {margin:.3rem 0}
+.research-page small,.research-meta {color:var(--muted)}
+.research-meta {margin-top:.75rem;font-size:.8rem;overflow-wrap:anywhere}

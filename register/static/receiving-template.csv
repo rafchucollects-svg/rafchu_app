@@ -1,0 +1,3 @@
+catalog_id,name,set_name,number,language,kind,finish,condition,grading_company,grade,cert_number,quantity,ask_eur,unit_cost_eur,stock_class,consignor_ref,agreement_ref,owner_bps,appraised_market_eur
+tcgdex:en:sv03-223,Charizard ex,Obsidian Flames,223/197,English,raw,Holo,NM,,,,1,70.00,40.00,used,,,,
+,Example unlisted card,Example set,009,English,raw,Normal,EX,,,,3,2.50,1.00,used,,,,

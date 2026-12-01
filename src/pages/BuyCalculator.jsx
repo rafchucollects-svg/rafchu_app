@@ -1,3 +1,5 @@
+import { CounterDealReview } from "@/components/CounterDealReview";
+import { canTradeStock, reviewCounterDeal } from "@/utils/counterDeal";
 import { saveItemChanges } from "@/utils/inventoryStore";
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,8 +14,8 @@ import { useApp } from "@/contexts/AppContext";
 import { ConditionSelect } from "@/components/CardComponents";
 import { GradingBadge } from "@/components/GradingCompanyLogo";
 import { computeTcgPrice, getCardmarketAvg, getCardmarketLowest, formatCurrency, cloneForFirestore, prepareTransactionRecord, computeItemMetrics, convertCurrency, getConditionDisplayLabel } from "@/utils/cardHelpers";
-import { mergePendingDeals, readPendingDealsFromStorage } from "@/utils/pendingDealHelpers";
-import { collection, addDoc, doc, setDoc, onSnapshot } from "firebase/firestore";
+import { mergePendingDeals, readPendingDealsFromStorage, updatePendingDeals } from "@/utils/pendingDealHelpers";
+import { collection, addDoc, doc, onSnapshot, getDocFromServer, runTransaction } from "firebase/firestore";
 import { toast } from "@/components/ui/Toaster";
 
 /**
@@ -54,16 +56,22 @@ export function BuyCalculator() {
   const [buyCurrency, setBuyCurrency] = useState(currency); // Currency for purchase input
   const [showInventoryModal, setShowInventoryModal] = useState(false);
   const [selectedInventoryIds, setSelectedInventoryIds] = useState(new Set());
-  const [pendingTradeConfirmation, setPendingTradeConfirmation] = useState(null);
+  const [negotiatedTotal, setNegotiatedTotal] = useState("");
+  const [outgoingTerms, setOutgoingTerms] = useState({});
+  const [review, setReview] = useState(null);
+  const loadedPending = useRef(new Map());
+  const posting = useRef(false);
+  const recoveryKey = user?.uid ? `rafchu-counter-receipt-${user.uid}` : null;
+
   const [inventorySearchQuery, setInventorySearchQuery] = useState("");
   const [cashAmount, setCashAmount] = useState("");
   const [cashCurrency, setCashCurrency] = useState(secondaryCurrency || currency);
   const [cashDirection, setCashDirection] = useState("in"); // "in" = receiving cash, "out" = paying cash
   const [transactionDetails, setTransactionDetails] = useState(() => createEmptyTransactionDetails());
-  const [loadedFromPendingDealId, setLoadedFromPendingDealId] = useState(null);
   
   // Share buy offer state
   const [showShareModal, setShowShareModal] = useState(false);
+  const [sharedValues, setSharedValues] = useState(null);
   const [shareLink, setShareLink] = useState("");
   const [shareLoading, setShareLoading] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
@@ -88,7 +96,33 @@ export function BuyCalculator() {
   const [splitShareLoading, setSplitShareLoading] = useState({});
   const importedLegacyTradeItems = useRef(false);
   const pendingMigrationUid = useRef(null);
-  const purchaseOperationId = useRef(null);
+
+
+  useEffect(() => {
+    loadedPending.current.clear();
+    setReview(null);
+    if (!recoveryKey) return;
+    try {
+      const recovered = JSON.parse(sessionStorage.getItem(recoveryKey));
+      if (recovered?.uid !== user.uid || !recovered?.id) return;
+      setReview(recovered);
+      const editor = recovered.editor;
+      if (editor) {
+        setBuyItems(prev => [...prev.filter(item => !recovered.selectedIds.includes(item.entryId)), ...editor.incoming]);
+        setSelectedIds(new Set(recovered.selectedIds));
+        setBuyCurrency(recovered.transaction.originalCurrency);
+        setNegotiatedTotal(editor.negotiated);
+        setTransactionDetails(editor.details);
+        setSelectedInventoryIds(new Set(recovered.before.map(item => item.entryId)));
+        setOutgoingTerms(editor.outgoingTerms);
+        setCashAmount(editor.cashAmount);
+        setCashCurrency(editor.cashCurrency);
+        setCashDirection(editor.cashDirection);
+        setShowInventoryModal(recovered.transaction.type === "trade");
+        for (const { expected } of recovered.pending || []) loadedPending.current.set(expected.id, expected);
+      }
+    } catch { /* The browser may have no readable recovery record. */ }
+  }, [recoveryKey, user?.uid, setBuyItems]);
 
   // Load default percentage from user profile
   useEffect(() => {
@@ -124,32 +158,32 @@ export function BuyCalculator() {
   }, [tradeItems, setBuyItems, setTradeItems, buyDefaultPct, triggerQuickAddFeedback]);
 
   // Helper function to save pending deals to Firestore
-  const savePendingDealsToFirestore = useCallback(async (deals) => {
-    if (!user?.uid || !db) return { synced: false, savedLocally: false };
-    const safeDeals = cloneForFirestore(Array.isArray(deals) ? deals : []);
+  const savePendingDealsToFirestore = useCallback(async (change) => {
+    if (!user?.uid || !db) return {};
     try {
-      const docRef = doc(db, "pendingDeals", user.uid);
-      await setDoc(docRef, {
-        buyDeals: safeDeals,
-        pendingDealsUpdatedAt: Date.now(),
-      }, { merge: true });
-      try {
-        localStorage.removeItem(`buy_pending_${user.uid}`);
-      } catch {
-        // Firestore is authoritative; a blocked storage cleanup is harmless.
-      }
-      return { synced: true, savedLocally: false };
+      const ref = doc(db, "pendingDeals", user.uid);
+      const deals = await runTransaction(db, async tx => {
+        const snapshot = await tx.get(ref);
+        const updated = updatePendingDeals(snapshot.data() || {}, change, buyDefaultPct);
+        tx.set(ref, { buyDeals: cloneForFirestore(updated), tradeDeals: [], pendingDealsUpdatedAt: Date.now() }, { merge: true });
+        return updated;
+      });
+      return { synced: true, deals };
     } catch (error) {
-      console.error("Failed to save pending deals to Firestore:", error);
-      try {
-        localStorage.setItem(`buy_pending_${user.uid}`, JSON.stringify(safeDeals));
-        return { synced: false, savedLocally: true, error };
-      } catch (storageError) {
-        console.error("Failed to save pending deals locally:", storageError);
-        return { synced: false, savedLocally: false, error };
+      // Only an unsynced new draft may be queued locally. A rejected delete or
+      // concurrent edit must leave the cloud record and editable input intact.
+      if (change.add && !change.expected && ["unavailable", "deadline-exceeded"].includes(error.code)) {
+        try {
+          const local = readPendingDealsFromStorage(localStorage, user.uid);
+          const queued = mergePendingDeals([local.buyDeals, [change.add]], buyDefaultPct);
+          localStorage.setItem(`buy_pending_${user.uid}`, JSON.stringify(queued));
+          pendingMigrationUid.current = null;
+          return { savedLocally: true };
+        } catch { /* Report the original save failure below. */ }
       }
+      return { error };
     }
-  }, [user, db]);
+  }, [db, user?.uid, buyDefaultPct]);
 
   // Load pending deals from Firestore (real-time sync across devices)
   useEffect(() => {
@@ -178,11 +212,11 @@ export function BuyCalculator() {
 
       if (pendingMigrationUid.current !== user.uid && (hasLegacyOrLocalDeals || remoteNeedsNormalization)) {
         pendingMigrationUid.current = user.uid;
-        setDoc(docRef, {
-          buyDeals: cloneForFirestore(mergedDeals),
-          tradeDeals: [],
-          pendingDealsMigratedAt: Date.now(),
-        }, { merge: true }).then(() => {
+        runTransaction(db, async tx => {
+          const current = (await tx.get(docRef)).data() || {};
+          const migrated = mergePendingDeals([current.buyDeals, current.tradeDeals, localDeals.buyDeals, localDeals.tradeDeals], buyDefaultPct);
+          tx.set(docRef, { buyDeals: cloneForFirestore(migrated), tradeDeals: [], pendingDealsMigratedAt: Date.now() }, { merge: true });
+        }).then(() => {
           try {
             localStorage.removeItem(`buy_pending_${user.uid}`);
             localStorage.removeItem(`trade_pending_${user.uid}`);
@@ -214,6 +248,7 @@ export function BuyCalculator() {
   }, [user, db, buyDefaultPct, triggerQuickAddFeedback]);
 
   const removeFromBuy = (entryId) => {
+    if (selectedIds.has(entryId)) setNegotiatedTotal("");
     setBuyItems((prev) => prev.filter((item) => item.entryId !== entryId));
     setSelectedIds(prev => {
       const newSet = new Set(prev);
@@ -228,7 +263,7 @@ export function BuyCalculator() {
     );
 
   const updateBuyQuantity = (entryId, quantity) => {
-    const qty = Math.max(1, Number(quantity) || 1);
+    const qty = Math.max(1, Math.floor(Number(quantity)) || 1);
     setBuyItems((prev) =>
       prev.map((item) => (item.entryId === entryId ? { ...item, quantity: qty } : item)),
     );
@@ -247,11 +282,13 @@ export function BuyCalculator() {
     );
 
   const clearBuyList = () => {
+    setNegotiatedTotal("");
     setBuyItems([]);
     setSelectedIds(new Set());
   };
 
   const toggleSelection = (entryId) => {
+    setNegotiatedTotal("");
     setSelectedIds(prev => {
       const newSet = new Set(prev);
       if (newSet.has(entryId)) {
@@ -264,6 +301,7 @@ export function BuyCalculator() {
   };
 
   const toggleSelectAll = () => {
+    setNegotiatedTotal("");
     if (selectedIds.size === buyItems.length) {
       setSelectedIds(new Set());
     } else {
@@ -308,7 +346,7 @@ export function BuyCalculator() {
     triggerQuickAddFeedback(`Updated ${count} card${count !== 1 ? 's' : ''} to ${thresholdPct}%`);
   };
 
-  const calculateItemValue = (item) => {
+  const calculateItemValue = useCallback((item) => {
     const qty = item.quantity || 1;
     const pct = (item.buyPct ?? buyDefaultPct) / 100;
     
@@ -353,7 +391,7 @@ export function BuyCalculator() {
     const finalTotal = finalUnit * qty;
 
     return { tcg, cmAvg, cmLowest, suggested, finalUnit, finalTotal, qty, isGraded: false };
-  };
+  }, [buyDefaultPct, currency]);
 
   const buyTotals = useMemo(() => {
     return buyItems.reduce(
@@ -373,7 +411,7 @@ export function BuyCalculator() {
       },
       { tcgMarket: 0, cmAvg: 0, cmLowest: 0, finalValue: 0 },
     );
-  }, [buyItems, buyDefaultPct]);
+  }, [buyItems, calculateItemValue]);
 
   const selectedTotals = useMemo(() => {
     const selectedItems = buyItems.filter(it => selectedIds.has(it.entryId));
@@ -392,7 +430,7 @@ export function BuyCalculator() {
       },
       { tcgMarket: 0, cmAvg: 0, cmLowest: 0, finalValue: 0 },
     );
-  }, [buyItems, selectedIds, buyDefaultPct]);
+  }, [buyItems, selectedIds, calculateItemValue]);
 
   const sortedBuyItems = useMemo(() => {
     const direction = buySortDir === "desc" ? -1 : 1;
@@ -416,7 +454,7 @@ export function BuyCalculator() {
       if (av === bv) return 0;
       return av > bv ? direction : -direction;
     });
-  }, [buyItems, buySortBy, buySortDir, buyDefaultPct]);
+  }, [buyItems, buySortBy, buySortDir, calculateItemValue]);
 
   const groupedBuyItems = useMemo(() => {
     const groups = new Map();
@@ -434,452 +472,90 @@ export function BuyCalculator() {
         }, 0);
         return { pct, items, total };
       });
-  }, [sortedBuyItems, buyDefaultPct]);
+  }, [sortedBuyItems, buyDefaultPct, calculateItemValue]);
 
   const hasMultipleTiers = groupedBuyItems.length > 1;
 
-  const handleConfirmBuy = async () => {
-    if (isCompletingDeal) return;
-    if (selectedIds.size === 0) {
-      toast.info("Please select cards to confirm the purchase.");
-      return;
-    }
-
-    if (!user || !db) {
-      toast.error("Please sign in to confirm purchases.");
-      return;
-    }
-
-    const selectedItems = buyItems.filter(it => selectedIds.has(it.entryId));
-    const selectionSignature = selectedItems.map((item) => item.entryId).sort().join("|");
-    if (purchaseOperationId.current?.signature !== selectionSignature) {
-      purchaseOperationId.current = { signature: selectionSignature, id: createOperationId() };
-    }
-    const operationId = purchaseOperationId.current.id;
-    setIsCompletingDeal(true);
-    
-    try {
-      // Create transaction log entry
-      const itemsIn = selectedItems.map(item => {
-        const qty = item.quantity || 1;
-        const assignedValues = calculateItemValue(item);
-        
-        // For graded cards, use the graded price; for ungraded, use market suggested
-        let unitPrice;
-        if (item.isGraded && item.gradedPrice) {
-          // Graded price is in USD, convert to current currency
-          unitPrice = convertCurrency(item.gradedPrice, currency);
-        } else {
-          // Calculate market suggested price (100%, not buy percentage)
-          const tcgFull = computeTcgPrice(item, item.condition, currency) || 0;
-          const cmAvgFull = getCardmarketAvg(item, item.condition, currency) || 0;
-          const cmLowFull = getCardmarketLowest(item, item.condition, currency) || 0;
-          const validPrices = [tcgFull, cmAvgFull, cmLowFull].filter(p => p > 0);
-          unitPrice = validPrices.length > 0 ? Math.min(...validPrices) : 0;
-        }
-        
-        return {
-          name: item.name,
-          set: item.set,
-          number: item.number,
-          condition: item.condition,
-          quantity: qty,
-          unitPrice: unitPrice, // Market suggested price (inventory value)
-          totalPrice: unitPrice * qty,
-          unitCost: assignedValues.finalUnit,
-          totalCost: assignedValues.finalTotal,
-          image: item.image,
-          // Include graded card information for transaction log display
-          isGraded: item.isGraded || false,
-          gradingCompany: item.gradingCompany || null,
-          grade: item.grade || null
-        };
-      });
-
-      // Calculate value gained (market value - cost)
-      const totalMarketValue = itemsIn.reduce((sum, item) => sum + (item.totalPrice || 0), 0);
-      const convertedTotalCost = selectedTotals.finalValue;
-
-      // Calculated deal values are always held in the primary currency. When
-      // the user chooses the secondary currency, preserve its converted amount
-      // as the source value instead of misreading the primary number as foreign.
-      const inputCurrency = buyCurrency;
-      const originalTotalCost = inputCurrency !== currency
-        ? convertCurrency(convertedTotalCost, inputCurrency, currency)
-        : convertedTotalCost;
-      const valueGained = totalMarketValue - convertedTotalCost;
-      
-      const transactionData = {
-        ...transactionDetails,
-        type: "buy",
-        totalValue: convertedTotalCost,
-        originalTotal: originalTotalCost,
-        originalCurrency: inputCurrency,
-        itemsIn,
-        itemsOut: [],
-        valueGained,
-        notes: `Deal completed as purchase: ${selectedItems.reduce((sum, it) => sum + (it.quantity || 1), 0)} card(s)`,
-        currency,
-        source: "buy_calculator",
-      };
-      
-      // Only add inputCurrency if it's different from primary currency
-      if (inputCurrency && inputCurrency !== currency) {
-        transactionData.inputCurrency = inputCurrency;
-      }
-      
-      const savedTransaction = prepareTransactionRecord(db, user.uid, transactionData, {
-        id: `deal-buy-${operationId}`,
-      });
-
-      // Add cards to inventory
-      const inventoryItems = [];
-      selectedItems.forEach((item, itemIndex) => {
-        const qty = item.quantity || 1;
+  const buildReview = type => {
+    const selected = buyItems.filter(item => selectedIds.has(item.entryId));
+    if (selected.length !== selectedIds.size) throw new Error("The incoming card selection changed. Review the current deal.");
+    const outgoing = type === "trade" ? collectionItems.filter(item => selectedInventoryIds.has(item.entryId)).map(item => ({
+      item, quantity: outgoingTerms[item.entryId]?.quantity ?? 1, unitAmount: outgoingTerms[item.entryId]?.amount,
+    })) : [];
+    if (type === "trade" && outgoing.length !== selectedInventoryIds.size) throw new Error("An outgoing card has left inventory. Reopen the stock picker.");
+    const pending = [...loadedPending.current.values()].map(expected => ({
+      expected, selectedIds: expected.items.filter(item => selectedIds.has(item.entryId)).map(item => item.entryId),
+    })).filter(group => group.selectedIds.length);
+    return reviewCounterDeal({
+      id: `deal-${type}-${createOperationId()}`, uid: user.uid, type, currency, inputCurrency: buyCurrency,
+      incoming: selected.map(item => {
         const values = calculateItemValue(item);
-        const persistedLine = savedTransaction?.payload?.itemsIn?.[itemIndex];
-        const perUnitBuyPrice = persistedLine?.unitCost ?? values.finalUnit ?? 0;
-        for (let i = 0; i < qty; i++) {
-          const inventoryItem = {
-            entryId: `${savedTransaction.id}-in-${itemIndex}-${i}`,
-            id: item.id || item.baseId || "",
-            name: item.name || "",
-            set: item.set || "",
-            number: item.number || "",
-            rarity: item.rarity || "",
-            language: item.language || (item.isJapanese ? "Japanese" : "English"),
-            isJapanese: Boolean(item.isJapanese || item.language === "Japanese"),
-            image: item.image || "",
-            condition: item.condition || "NM",
-            quantity: 1,
-            prices: item.prices || {},
-            addedAt: savedTransaction.payload.ts,
-            buyPrice: perUnitBuyPrice,
-            buyPriceCurrency: currency,
-            acquiredVia: "buy",
-            acquisitionTransactionId: savedTransaction?.id || null,
-            taxAcquisition: {
-              marginSchemeEligibility: transactionDetails.marginSchemeEligibility || "unreviewed",
-              counterpartyType: transactionDetails.counterpartyType || "unknown",
-              documentNumber: transactionDetails.documentNumber || "",
-              recordedCost: perUnitBuyPrice,
-              currency,
-            },
-          };
-          
-          // Preserve manual entry information
-          if (item.isManualEntry) {
-            inventoryItem.isManualEntry = true;
-            inventoryItem.manualPrice = item.manualPrice;
-            inventoryItem.manualPriceCurrency = item.manualPriceCurrency;
-            inventoryItem.notes = item.notes || "";
-          }
-          
-          // Preserve graded card information
-          if (item.isGraded) {
-            inventoryItem.isGraded = true;
-            inventoryItem.gradingCompany = item.gradingCompany || "";
-            inventoryItem.grade = item.grade || "";
-            inventoryItem.gradedPrice = item.gradedPrice || 0;
-            inventoryItem.gradedPriceCurrency = item.gradedPriceCurrency || "USD";
-          }
-          
-          inventoryItems.push(cloneForFirestore(inventoryItem));
-        }
-      });
-
-      const updatedInventory = [...collectionItems, ...inventoryItems];
-      const inventoryRef = doc(db, "collections", user.uid);
-
-
-      let remainingPendingDeals = pendingDeals;
-      if (loadedFromPendingDealId != null) {
-        remainingPendingDeals = pendingDeals.filter((deal) => deal.id !== loadedFromPendingDealId);
-
-      }
-
-      const savedInventory = await saveItemChanges(inventoryRef, collectionItems, cloneForFirestore(updatedInventory), {}, {
-        ...savedTransaction, pendingId: loadedFromPendingDealId,
-      });
-      setCollectionItems(savedInventory);
-      if (loadedFromPendingDealId != null) {
-        setPendingDeals(remainingPendingDeals);
-        setLoadedFromPendingDealId(null);
-      }
-
-      // Remove confirmed items from the deal list
-      setBuyItems(prev => prev.filter(it => !selectedIds.has(it.entryId)));
-      setSelectedIds(new Set());
-      purchaseOperationId.current = null;
-
-      const totalCards = selectedItems.reduce((sum, it) => sum + (it.quantity || 1), 0);
-      triggerQuickAddFeedback(`Deal completed as purchase! ${totalCards} card(s) added to inventory.`);
-    } catch (error) {
-      console.error("Failed to confirm purchase:", error);
-      toast.error("Failed to confirm purchase. Please try again.");
-    } finally {
-      setIsCompletingDeal(false);
-    }
-  };
-
-  const handleConfirmTradeFromBuy = () => {
-    if (selectedIds.size === 0) {
-      toast.info("Please select cards to confirm the trade.");
-      return;
-    }
-
-    if (!user || !db) {
-      toast.error("Please sign in to confirm trades.");
-      return;
-    }
-
-    const selectedItems = buyItems.filter(it => selectedIds.has(it.entryId));
-    setPendingTradeConfirmation({
-      selectedItems,
-      selectedIds: new Set(selectedIds),
-      operationId: createOperationId(),
+        const market = item.isGraded && item.gradedPrice ? convertCurrency(item.gradedPrice, currency, item.gradedPriceCurrency || "USD")
+          : item.isManualEntry && item.manualPrice ? convertCurrency(item.manualPrice, currency, item.manualPriceCurrency || "USD")
+          : (values.suggested || 0) / ((item.buyPct ?? buyDefaultPct) / 100);
+        return { item, market, offer: values.finalUnit };
+      }),
+      outgoing, negotiated: negotiatedTotal, cashDirection, cashAmount, cashCurrency, details: transactionDetails,
+      now: Date.now(), pending,
     });
-    setShowInventoryModal(true);
+  };
+  const openReview = type => {
+    if (!user?.uid || !db || isCompletingDeal) return;
+    try {
+      const next = buildReview(type);
+      const prepared = prepareTransactionRecord(db, user.uid, next.transaction, { id: next.id });
+      setReview(cloneForFirestore({ ...next, transaction: prepared.payload, editor: {
+        incoming: buyItems.filter(item => selectedIds.has(item.entryId)), details: transactionDetails,
+        negotiated: negotiatedTotal, outgoingTerms, cashAmount, cashCurrency, cashDirection,
+      } }));
+    } catch (error) { toast.error(error.message); }
   };
 
-  const handleCompleteTradeWithInventory = async () => {
-    if (!pendingTradeConfirmation || isCompletingDeal) return;
-    if (selectedInventoryIds.size === 0) {
-      toast.info("Please select cards from your inventory to trade out.");
-      return;
-    }
-
+  const postReview = async () => {
+    if (!review || review.uid !== user?.uid || posting.current) return;
+    posting.current = true;
     setIsCompletingDeal(true);
     try {
-      const { selectedItems } = pendingTradeConfirmation;
-      const selectedInventoryItems = collectionItems.filter(it => selectedInventoryIds.has(it.entryId));
-
-      const itemsIn = selectedItems.map(item => {
-        const qty = item.quantity || 1;
-        const assignedValues = calculateItemValue(item);
-        let unitPrice;
-        if (item.isGraded && item.gradedPrice) {
-          unitPrice = convertCurrency(item.gradedPrice, currency, item.gradedPriceCurrency || 'USD');
-        } else if (item.isManualEntry && item.manualPrice) {
-          unitPrice = convertCurrency(item.manualPrice, currency, item.manualPriceCurrency || 'USD');
-        } else {
-          const tcgFull = computeTcgPrice(item, item.condition, currency) || 0;
-          const cmAvgFull = getCardmarketAvg(item, item.condition, currency) || 0;
-          const cmLowFull = getCardmarketLowest(item, item.condition, currency) || 0;
-          const validPrices = [tcgFull, cmAvgFull, cmLowFull].filter(p => p > 0);
-          unitPrice = validPrices.length > 0 ? Math.min(...validPrices) : 0;
-        }
-
-        return {
-          name: item.name || "",
-          set: item.set || "",
-          number: item.number || "",
-          condition: item.condition || "NM",
-          quantity: qty,
-          unitPrice: unitPrice || 0,
-          totalPrice: (unitPrice || 0) * qty,
-          marketValue: (unitPrice || 0) * qty,
-          unitCost: assignedValues.finalUnit,
-          totalCost: assignedValues.finalTotal,
-          image: item.image || item.imageUrl || "",
-          isGraded: item.isGraded || false,
-          gradingCompany: item.gradingCompany || "",
-          grade: item.grade || ""
-        };
-      });
-
-      const itemsOut = selectedInventoryItems.map(item => {
-        const qty = item.quantity || 1;
-        let vendorPrice;
-        if (item.overridePrice != null) {
-          vendorPrice = item.overridePriceCurrency && item.overridePriceCurrency !== currency
-            ? convertCurrency(Number(item.overridePrice), currency, item.overridePriceCurrency)
-            : Number(item.overridePrice);
-        } else {
-          const metrics = computeItemMetrics(item, currency);
-          vendorPrice = metrics.suggested;
-        }
-
-        const metrics = computeItemMetrics(item, currency);
-        const marketValue = metrics.suggested;
-        const rawCostBasis = item.buyPrice ?? item.costBasis;
-        const costCurrency = item.buyPrice != null
-          ? item.buyPriceCurrency || currency
-          : item.costBasisCurrency || currency;
-        const costBasis = rawCostBasis != null && !Number.isNaN(Number(rawCostBasis))
-          ? costCurrency === currency
-            ? Number(rawCostBasis)
-            : convertCurrency(Number(rawCostBasis), currency, costCurrency)
-          : null;
-
-        return {
-          inventoryEntryId: item.entryId || null,
-          name: item.name || "",
-          set: item.set || "",
-          number: item.number || "",
-          condition: item.condition || "NM",
-          quantity: qty,
-          unitPrice: vendorPrice || 0,
-          totalPrice: (vendorPrice || 0) * qty,
-          marketValue: (marketValue || 0) * qty,
-          costBasis,
-          buyPrice: costBasis,
-          image: item.image || item.imageUrl || "",
-          isGraded: item.isGraded || false,
-          gradingCompany: item.gradingCompany || "",
-          grade: item.grade || ""
-        };
-      });
-
-      const totalValueIn = itemsIn.reduce((sum, item) => sum + (item.marketValue || 0), 0);
-      const totalValueOut = itemsOut.reduce((sum, item) => sum + (item.marketValue || 0), 0);
-
-      const cashValue = parseFloat(cashAmount) || 0;
-      let cashInPrimaryCurrency = 0;
-      if (cashValue > 0) {
-        cashInPrimaryCurrency = cashCurrency !== currency
-          ? convertCurrency(cashValue, currency, cashCurrency)
-          : cashValue;
-      }
-
-      let valueGained = totalValueIn - totalValueOut;
-      if (cashValue > 0) {
-        valueGained += cashDirection === "in" ? cashInPrimaryCurrency : -cashInPrimaryCurrency;
-      }
-
-      const totalValue = selectedTotals.finalValue;
-      const inputCurrency = buyCurrency;
-      const originalTotal = inputCurrency !== currency
-        ? convertCurrency(totalValue, inputCurrency, currency)
-        : totalValue;
-
-      const transactionData = {
-        ...transactionDetails,
-        type: "trade",
-        totalValue,
-        originalTotal,
-        originalCurrency: inputCurrency,
-        itemsIn,
-        itemsOut,
-        valueGained,
-        notes: `Trade completed from deal calculator: ${itemsOut.length} card(s) out, ${itemsIn.reduce((sum, it) => sum + (it.quantity || 1), 0)} card(s) in${cashValue > 0 ? `, ${cashDirection === 'in' ? 'received' : 'paid'} ${formatCurrency(cashValue, cashCurrency)} cash` : ''}`,
-        currency,
-        source: "buy_calculator_trade",
-      };
-
-      if (cashValue > 0) {
-        transactionData.cashAmount = cashInPrimaryCurrency;
-        transactionData.cashDirection = cashDirection;
-        transactionData.cashCurrency = currency;
-        transactionData.cashOriginalAmount = cashValue;
-        transactionData.cashOriginalCurrency = cashCurrency;
-        transactionData.cashFxRateToPrimary = cashInPrimaryCurrency / cashValue;
-        transactionData.cashFxPrimaryCurrency = currency;
-        transactionData.cashFxCapturedAt = Date.now();
-      }
-
-      if (inputCurrency && inputCurrency !== currency) {
-        transactionData.inputCurrency = inputCurrency;
-      }
-
-      const savedTransaction = prepareTransactionRecord(db, user.uid, transactionData, {
-        id: `deal-trade-${pendingTradeConfirmation.operationId}`,
-      });
-
-      const inventoryItems = [];
-      selectedItems.forEach((item, itemIndex) => {
-        const qty = item.quantity || 1;
-        const values = calculateItemValue(item);
-        const persistedLine = savedTransaction?.payload?.itemsIn?.[itemIndex];
-        const perUnitBuyPrice = persistedLine?.unitCost ?? values.finalUnit ?? persistedLine?.marketUnitPrice ?? persistedLine?.unitPrice ?? 0;
-        for (let i = 0; i < qty; i++) {
-          const inventoryItem = {
-            entryId: `${savedTransaction.id}-in-${itemIndex}-${i}`,
-            id: item.id || item.baseId || "",
-            name: item.name || "",
-            set: item.set || "",
-            number: item.number || "",
-            rarity: item.rarity || "",
-            language: item.language || (item.isJapanese ? "Japanese" : "English"),
-            isJapanese: Boolean(item.isJapanese || item.language === "Japanese"),
-            image: item.image || item.imageUrl || "",
-            condition: item.condition || "NM",
-            quantity: 1,
-            prices: item.prices || {},
-            addedAt: savedTransaction.payload.ts,
-            buyPrice: perUnitBuyPrice,
-            buyPriceCurrency: currency,
-            acquiredVia: "trade",
-            acquisitionTransactionId: savedTransaction?.id || null,
-            taxAcquisition: {
-              marginSchemeEligibility: transactionDetails.marginSchemeEligibility || "unreviewed",
-              counterpartyType: transactionDetails.counterpartyType || "unknown",
-              documentNumber: transactionDetails.documentNumber || "",
-              valuation: perUnitBuyPrice,
-              valuationMethod: "assigned_deal_value",
-              currency,
-            },
-          };
-
-          if (item.isManualEntry) {
-            inventoryItem.isManualEntry = true;
-            inventoryItem.manualPrice = item.manualPrice;
-            inventoryItem.manualPriceCurrency = item.manualPriceCurrency;
-            inventoryItem.notes = item.notes || "";
-          }
-
-          if (item.isGraded) {
-            inventoryItem.isGraded = true;
-            inventoryItem.gradingCompany = item.gradingCompany || "";
-            inventoryItem.grade = item.grade || "";
-            inventoryItem.gradedPrice = item.gradedPrice || 0;
-            inventoryItem.gradedPriceCurrency = item.gradedPriceCurrency || "USD";
-          }
-
-          inventoryItems.push(cloneForFirestore(inventoryItem));
-        }
-      });
-
-      const updatedInventory = [
-        ...collectionItems.filter(it => !selectedInventoryIds.has(it.entryId)),
-        ...inventoryItems
-      ];
-
-      const inventoryRef = doc(db, "collections", user.uid);
-
-
-      let remainingPendingDeals = pendingDeals;
-      if (loadedFromPendingDealId != null) {
-        remainingPendingDeals = pendingDeals.filter((deal) => deal.id !== loadedFromPendingDealId);
-
-      }
-
-      const savedInventory = await saveItemChanges(inventoryRef, collectionItems, cloneForFirestore(updatedInventory), {}, {
-        ...savedTransaction, pendingId: loadedFromPendingDealId,
-      });
-      setCollectionItems(savedInventory);
-      if (loadedFromPendingDealId != null) {
-        setPendingDeals(remainingPendingDeals);
-        setLoadedFromPendingDealId(null);
-      }
-
-      setBuyItems(prev => prev.filter(it => !pendingTradeConfirmation.selectedIds.has(it.entryId)));
+      const ref = doc(db, "transactions", user.uid, "entries", review.id);
+      const submitted = { ...review, attempted: true };
+      try { sessionStorage.setItem(recoveryKey, JSON.stringify(submitted)); }
+      catch { throw new Error("This browser could not save the receipt reference. Free up browser storage before confirming."); }
+      setReview(submitted);
+      const inventory = await saveItemChanges(doc(db, "collections", user.uid), review.before,
+        [...review.remaining, ...review.received], {}, {
+          id: review.id, ref, payload: review.transaction, agreement: review, pendingId: review.pending?.[0]?.expected?.id,
+        });
+      setCollectionItems(inventory);
+      setBuyItems(prev => prev.filter(item => !review.selectedIds.includes(item.entryId)));
       setSelectedIds(new Set());
+      for (const { expected, selectedIds: consumed } of review.pending || []) {
+        const items = expected.items.filter(item => !consumed.includes(item.entryId));
+        if (items.length) loadedPending.current.set(expected.id, { ...expected, items, revision: Number(expected.revision || 0) + 1 });
+        else loadedPending.current.delete(expected.id);
+      }
       setShowInventoryModal(false);
-      setPendingTradeConfirmation(null);
       setSelectedInventoryIds(new Set());
-      setInventorySearchQuery("");
+      setOutgoingTerms({});
       setCashAmount("");
-      setCashCurrency(secondaryCurrency || currency);
-      setCashDirection("in");
-
-      triggerQuickAddFeedback(`Trade completed! ${itemsIn.reduce((sum, it) => sum + (it.quantity || 1), 0)} card(s) added, ${itemsOut.length} removed.`);
-    } catch (error) {
-      console.error("Failed to complete trade from buy calculator:", error);
-      toast.error("Failed to complete trade. Please try again.");
-    } finally {
-      setIsCompletingDeal(false);
-    }
+      setNegotiatedTotal("");
+      setReview(null);
+      try { sessionStorage.removeItem(recoveryKey); } catch { /* A replay retrieves the recorded receipt. */ }
+      triggerQuickAddFeedback(`Recorded ${review.transaction.type === "buy" ? "purchase" : "trade"} · ${review.received.length} incoming copies`);
+    } catch (error) { toast.error(error.message || "The receipt could not be confirmed. Retry this review."); }
+    finally { posting.current = false; setIsCompletingDeal(false); }
+  };
+  const editReview = async () => {
+    if (posting.current) return;
+    try {
+      if (review.attempted) {
+        setIsCompletingDeal(true);
+        const receipt = await getDocFromServer(doc(db, "transactions", user.uid, "entries", review.id));
+        if (receipt.exists()) { await postReview(); return; }
+        sessionStorage.removeItem(recoveryKey);
+      }
+      setReview(null);
+    } catch (error) { toast.error(`Check the original receipt before editing: ${error.message}`); }
+    finally { setIsCompletingDeal(false); }
   };
 
   const handleSaveAsPending = async () => {
@@ -889,12 +565,17 @@ export function BuyCalculator() {
       return;
     }
 
-    if (pendingDeals.length >= 5) {
-      toast.info("Maximum 5 pending deals allowed. Please complete or delete existing deals first.");
+    const sources = [...loadedPending.current.values()].filter(deal => deal.items.some(item => selectedIds.has(item.entryId)));
+    const expected = sources[0];
+    if (sources.length > 1 || expected?.items.some(item => !selectedIds.has(item.entryId))) {
+      toast.info("Select all lines from one saved draft to update it. You can complete a partial purchase or trade separately.");
       return;
     }
-
-    const description = prompt("Enter a description for this deal (max 20 characters):");
+    if (!expected && pendingDeals.length >= 5) {
+      toast.info("Complete or delete a pending deal before saving another.");
+      return;
+    }
+    const description = expected?.description || prompt("Enter a description for this deal (max 20 characters):");
     if (!description) {
       return; // User cancelled or entered empty string
     }
@@ -903,29 +584,36 @@ export function BuyCalculator() {
 
     const selectedItems = buyItems.filter(it => selectedIds.has(it.entryId));
     const newDeal = {
-      id: Date.now(),
+      ...expected, id: expected?.id || createOperationId(), revision: Number(expected?.revision || 0) + 1,
       date: new Date().toISOString(),
       description: trimmedDescription,
       items: selectedItems,
-      totalValue: selectedTotals.finalValue
+      totalValue: selectedTotals.finalValue, negotiatedTotal, negotiatedCurrency: buyCurrency,
+      details: transactionDetails, tradeTerms: { outgoing: [...selectedInventoryIds], terms: outgoingTerms, cashDirection, cashAmount, cashCurrency },
     };
 
-    const updated = [...pendingDeals, newDeal];
+    const updated = [...pendingDeals.filter(deal => deal.id !== newDeal.id), newDeal];
     setSavingPending(true);
-    const result = await savePendingDealsToFirestore(updated);
+    const result = await savePendingDealsToFirestore({ id: newDeal.id, add: newDeal, expected });
     setSavingPending(false);
 
     if (!result.synced && !result.savedLocally) {
-      toast.error("Pending deal could not be saved. Your current cards are still here.");
+      toast.error(result.error?.message || "Pending deal could not be saved. Your current cards are still here.");
       return;
     }
 
-    setPendingDeals(updated);
+    setPendingDeals(result.deals || updated);
 
     // Remove saved items from current list
     setBuyItems(prev => prev.filter(it => !selectedIds.has(it.entryId)));
     setSelectedIds(new Set());
 
+    setNegotiatedTotal("");
+    loadedPending.current.delete(newDeal.id);
+    setShowInventoryModal(false);
+    setSelectedInventoryIds(new Set());
+    setOutgoingTerms({});
+    setCashAmount("");
     if (result.synced) {
       triggerQuickAddFeedback(`Pending deal synced! (${selectedItems.length} cards)`);
     } else {
@@ -935,10 +623,19 @@ export function BuyCalculator() {
 
   const handleLoadPending = (deal) => {
     setBuyItems((prev) => {
-      const existingIds = new Set(prev.map((item) => item.entryId));
-      return [...prev, ...deal.items.filter((item) => !existingIds.has(item.entryId))];
+      const loadedIds = new Set(deal.items.map(item => item.entryId));
+      return [...prev.filter(item => !loadedIds.has(item.entryId)), ...deal.items];
     });
-    setLoadedFromPendingDealId(deal.id);
+    loadedPending.current.set(deal.id, deal);
+    setSelectedInventoryIds(new Set(deal.tradeTerms?.outgoing || []));
+    setOutgoingTerms(deal.tradeTerms?.terms || {});
+    setCashAmount(deal.tradeTerms?.cashAmount || "");
+    setCashCurrency(deal.tradeTerms?.cashCurrency || secondaryCurrency || currency);
+    setCashDirection(deal.tradeTerms?.cashDirection || "in");
+    setSelectedIds(new Set(deal.items.map(item => item.entryId)));
+    setNegotiatedTotal(deal.negotiatedTotal ?? "");
+    setBuyCurrency(deal.negotiatedCurrency || currency);
+    setTransactionDetails({ ...createEmptyTransactionDetails(), ...deal.details });
     setShowPendingModal(false);
     triggerQuickAddFeedback(`Loaded ${deal.items.length} cards from pending deal`);
   };
@@ -947,14 +644,14 @@ export function BuyCalculator() {
     if (savingPending) return;
     const updated = pendingDeals.filter(d => d.id !== dealId);
     setSavingPending(true);
-    const result = await savePendingDealsToFirestore(updated);
+    const result = await savePendingDealsToFirestore({ id: dealId, remove: pendingDeals.find(deal => deal.id === dealId) });
     setSavingPending(false);
     if (!result.synced && !result.savedLocally) {
-      toast.error("Pending deal could not be deleted. Please try again.");
+      toast.error(result.error?.message || "Pending deal could not be deleted. Please try again.");
       return;
     }
-    setPendingDeals(updated);
-    if (loadedFromPendingDealId === dealId) setLoadedFromPendingDealId(null);
+    setPendingDeals(result.deals || updated);
+    loadedPending.current.delete(dealId);
     triggerQuickAddFeedback(result.synced ? "Pending deal deleted" : "Pending deal deleted on this device");
   };
 
@@ -995,6 +692,7 @@ export function BuyCalculator() {
 
   const handleScannedCardsAdd = useCallback((scannedCards) => {
     const newItems = scannedCards.map((card) => ({
+      ...card,
       entryId: `${card.id}-buy-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       baseId: card.id,
       name: card.name,
@@ -1004,7 +702,7 @@ export function BuyCalculator() {
       image: card.image,
       prices: card.prices || {},
       condition: card.condition || 'NM',
-      quantity: 1,
+      quantity: card.quantity || 1,
       buyPct: buyDefaultPct,
       addedAt: Date.now(),
       isManualEntry: card.isManualEntry || false,
@@ -1057,22 +755,22 @@ export function BuyCalculator() {
         summary += `${index + 1}. ${item.name}${qty > 1 ? ` (x${qty})` : ''}\n`;
         summary += `   ${item.set} #${item.number}\n`;
         summary += `   [${item.gradingCompany} ${item.grade}]\n`;
-        summary += `   💵 Cash Offer: ${fmtDualText(values.finalTotal)}\n\n`;
+        summary += `   💵 Cash Offer: ${fmtDualText(sharedValues?.lines[item.entryId] ?? values.finalTotal)}\n\n`;
       } else {
         summary += `${index + 1}. ${item.name}${qty > 1 ? ` (x${qty})` : ''}\n`;
         summary += `   ${item.set} #${item.number}\n`;
         summary += `   📋 Condition: ${conditionLabel}\n`;
-        summary += `   💵 Cash Offer: ${fmtDualText(values.finalTotal)}\n\n`;
+        summary += `   💵 Cash Offer: ${fmtDualText(sharedValues?.lines[item.entryId] ?? values.finalTotal)}\n\n`;
       }
     });
     
     summary += `━━━━━━━━━━━━━━━━━━━━━━\n`;
-    summary += `💵 Total Cash Offer: ${fmtDualText(selectedTotals.finalValue)}\n`;
+    summary += `💵 Total Cash Offer: ${fmtDualText(sharedValues?.total ?? selectedTotals.finalValue)}\n`;
     summary += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
     summary += `Interested in selling? Contact ${vendorName}!`;
     
     return summary;
-  }, [buyItems, selectedIds, selectedTotals, userProfile, currency, secondaryCurrency]);
+  }, [buyItems, selectedIds, selectedTotals, userProfile, currency, secondaryCurrency, sharedValues, calculateItemValue]);
 
   // Copy text summary to clipboard
   const handleCopyTextSummary = async () => {
@@ -1108,7 +806,7 @@ export function BuyCalculator() {
           rarity: item.rarity,
           condition: item.condition,
           image: item.image || item.imageUrl || null,
-          cashOffer: values.finalTotal,
+          cashOffer: sharedValues?.lines[item.entryId] ?? values.finalTotal,
           buyPct: item.buyPct ?? buyDefaultPct,
           quantity: item.quantity || 1,
           isGraded: item.isGraded || false,
@@ -1124,7 +822,7 @@ export function BuyCalculator() {
         vendorName: userProfile?.username || userProfile?.displayName || "Buyer",
         vendorAvatar: userProfile?.photoURL || null,
         items: shareItems,
-        totalValue: selectedTotals.finalValue,
+        totalValue: sharedValues?.total ?? selectedTotals.finalValue,
         currency: currency,
         secondaryCurrency: secondaryCurrency || null,
         createdAt: Date.now(),
@@ -1161,6 +859,12 @@ export function BuyCalculator() {
       toast.info("Please select cards to share.");
       return;
     }
+    try {
+      if (negotiatedTotal !== "") {
+        const { transaction, selectedIds: ids } = buildReview("buy");
+        setSharedValues({ total: transaction.totalValue, lines: Object.fromEntries(ids.map((id, i) => [id, transaction.itemsIn[i].totalCost])) });
+      } else setSharedValues(null);
+    } catch (error) { toast.error(error.message); return; }
     setShareLink(""); // Reset link
     setCopiedText(false);
     setCopiedLink(false);
@@ -1211,7 +915,7 @@ export function BuyCalculator() {
     summary += `━━━━━━━━━━━━━━━━━━━━━━\n\n`;
     summary += `Interested in selling? Contact ${vendorName}!`;
     return summary;
-  }, [userProfile, currency, secondaryCurrency, buyDefaultPct]);
+  }, [userProfile, currency, secondaryCurrency, calculateItemValue]);
 
   const handleCopySplitText = async (pct, items) => {
     const text = generateTextSummaryForItems(items);
@@ -1274,7 +978,7 @@ export function BuyCalculator() {
     }
     const desc = `${pct}% tier (${tierItems.length} cards)`;
     const newDeal = {
-      id: Date.now() + pct,
+      id: createOperationId(),
       date: new Date().toISOString(),
       description: desc.slice(0, 20),
       items: tierItems,
@@ -1282,30 +986,31 @@ export function BuyCalculator() {
     };
     const updated = [...pendingDeals, newDeal];
     setSavingPending(true);
-    const result = await savePendingDealsToFirestore(updated);
+    const result = await savePendingDealsToFirestore({ id: newDeal.id, add: newDeal });
     setSavingPending(false);
     if (!result.synced && !result.savedLocally) {
-      toast.error("Pending deal could not be saved. Please try again.");
+      toast.error(result.error?.message || "Pending deal could not be saved. Please try again.");
       return;
     }
-    setPendingDeals(updated);
+    setPendingDeals(result.deals || updated);
     triggerQuickAddFeedback(result.synced
       ? `Synced ${pct}% tier (${tierItems.length} cards) to pending`
       : `Saved ${pct}% tier on this device`);
   };
 
   const filteredInventoryItems = useMemo(() => {
-    if (!inventorySearchQuery.trim()) return collectionItems;
+    const available = collectionItems.filter(canTradeStock);
+    if (!inventorySearchQuery.trim()) return available;
 
     const query = inventorySearchQuery.toLowerCase();
-    return collectionItems.filter(item => {
+    return available.filter(item => {
       const name = (item.name || "").toLowerCase();
       const set = (item.set || "").toLowerCase();
       const number = (item.number || "").toString().toLowerCase();
       const condition = (item.condition || "").toLowerCase();
       const grade = item.isGraded ? `${item.gradingCompany} ${item.grade}`.toLowerCase() : "";
 
-      return name.includes(query) ||
+      return String(item.entryId).toLowerCase().includes(query) || name.includes(query) ||
              set.includes(query) ||
              number.includes(query) ||
              condition.includes(query) ||
@@ -1343,7 +1048,7 @@ export function BuyCalculator() {
   const handleCancelInventorySelection = () => {
     if (isCompletingDeal) return;
     setShowInventoryModal(false);
-    setPendingTradeConfirmation(null);
+    setOutgoingTerms({});
     setSelectedInventoryIds(new Set());
     setInventorySearchQuery("");
     setCashAmount("");
@@ -1365,6 +1070,7 @@ export function BuyCalculator() {
 
   return (
     <div className="max-w-6xl mx-auto">
+      {review?.uid === user.uid && <CounterDealReview review={review} busy={isCompletingDeal} onEdit={editReview} onPost={postReview} />}
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <ShoppingCart className="h-8 w-8 text-blue-600" />
@@ -1496,7 +1202,7 @@ export function BuyCalculator() {
                       type="radio"
                       name="buyCurrency"
                       checked={buyCurrency === currency}
-                      onChange={() => setBuyCurrency(currency)}
+                      onChange={() => { setBuyCurrency(currency); setNegotiatedTotal(""); }}
                       className="w-4 h-4"
                     />
                     <span className="text-sm font-medium">{currency} (Primary)</span>
@@ -1506,7 +1212,7 @@ export function BuyCalculator() {
                       type="radio"
                       name="buyCurrency"
                       checked={buyCurrency === secondaryCurrency}
-                      onChange={() => setBuyCurrency(secondaryCurrency)}
+                      onChange={() => { setBuyCurrency(secondaryCurrency); setNegotiatedTotal(""); }}
                       className="w-4 h-4"
                     />
                     <span className="text-sm font-medium">{secondaryCurrency} (Secondary)</span>
@@ -1518,6 +1224,12 @@ export function BuyCalculator() {
               </div>
             )}
             
+            {selectedIds.size > 0 && (
+              <label className="mb-3 block text-sm font-medium">Negotiated incoming lot total ({buyCurrency})
+                <Input type="number" step={buyCurrency === "ISK" ? "1" : "0.01"} min="0" value={negotiatedTotal}
+                  onChange={event => setNegotiatedTotal(event.target.value)} placeholder="Use calculated offer" className="mt-1 max-w-xs" />
+              </label>
+            )}
             {selectedIds.size > 0 && (
               <TransactionDetailsFields
                 value={transactionDetails}
@@ -1547,7 +1259,7 @@ export function BuyCalculator() {
               <Button
                 size="sm"
                 variant="default"
-                onClick={handleConfirmBuy}
+                onClick={() => openReview("buy")}
                 disabled={selectedIds.size === 0 || isCompletingDeal}
                 className="bg-blue-600 hover:bg-blue-700"
               >
@@ -1556,7 +1268,7 @@ export function BuyCalculator() {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={handleConfirmTradeFromBuy}
+                onClick={() => setShowInventoryModal(true)}
                 disabled={selectedIds.size === 0 || isCompletingDeal}
                 className="border-green-300 text-green-700 hover:bg-green-50"
               >
@@ -1567,7 +1279,7 @@ export function BuyCalculator() {
                 size="sm"
                 variant="outline"
                 onClick={handleSaveAsPending}
-                disabled={selectedIds.size === 0 || pendingDeals.length >= 5 || savingPending}
+                disabled={selectedIds.size === 0 || savingPending}
               >
                 <Save className="h-4 w-4 mr-2" />
                 Save as Pending ({selectedIds.size})
@@ -1738,6 +1450,8 @@ export function BuyCalculator() {
           <Card className="max-w-2xl w-full max-h-[90vh] overflow-auto">
             <CardContent className="p-6">
               <CardPhotoScanner
+                allowQuantity
+                onManualEntry={() => { setShowCardScanner(false); setShowManualEntry(true); }}
                 onAddCards={handleScannedCardsAdd}
                 onClose={() => setShowCardScanner(false)}
               />
@@ -1790,7 +1504,7 @@ export function BuyCalculator() {
                             {deal.items.length} card{deal.items.length !== 1 ? 's' : ''} • {new Date(deal.date).toLocaleString()}
                           </div>
                           <div className="text-sm font-semibold text-blue-600">
-                            Value: {formatPrice(deal.totalValue)}
+                            {deal.totalValue == null ? "Review remaining cards" : `Value: ${formatPrice(deal.totalValue)}`}
                           </div>
                         </div>
                         <div className="flex gap-2">
@@ -1820,7 +1534,7 @@ export function BuyCalculator() {
       )}
 
       {/* Inventory Selection Modal */}
-      {showInventoryModal && pendingTradeConfirmation && (
+      {showInventoryModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <Card className="max-w-4xl w-full max-h-[80vh] overflow-auto">
             <CardContent className="p-6">
@@ -1873,7 +1587,7 @@ export function BuyCalculator() {
                   {filteredInventoryItems.map(item => {
                     const isSelected = selectedInventoryIds.has(item.entryId);
                     const metrics = computeItemMetrics(item, currency);
-                    const vendorPrice = item.overridePrice ?? item.calculatedSuggestedPrice ?? metrics.suggested;
+                    const vendorPrice = metrics.suggested;
 
                     return (
                       <div
@@ -1905,6 +1619,17 @@ export function BuyCalculator() {
                           <div className="text-sm font-semibold text-green-600 mt-1">
                             Vendor Price: {formatPrice(vendorPrice)}
                           </div>
+                          {isSelected && <div className="mt-2 flex flex-wrap gap-3 text-sm" onClick={event => event.stopPropagation()}>
+                            <label>Copies to give
+                              <Input type="number" min="1" max={item.quantity ?? 1} value={outgoingTerms[item.entryId]?.quantity ?? 1}
+                                onChange={event => { const quantity = event.target.value; setOutgoingTerms(prev => ({ ...prev, [item.entryId]: { ...prev[item.entryId], quantity } })); }} />
+                            </label>
+                            <label>Agreed unit value ({currency})
+                              <Input type="number" min="0" step={currency === "ISK" ? "1" : "0.01"} placeholder={String(vendorPrice)}
+                                value={outgoingTerms[item.entryId]?.amount ?? ""}
+                                onChange={event => { const amount = event.target.value; setOutgoingTerms(prev => ({ ...prev, [item.entryId]: { ...prev[item.entryId], amount } })); }} />
+                            </label>
+                          </div>}
                         </div>
                       </div>
                     );
@@ -1923,7 +1648,7 @@ export function BuyCalculator() {
                         type="radio"
                         name="buyTradeCurrency"
                         checked={buyCurrency === currency}
-                        onChange={() => setBuyCurrency(currency)}
+                        onChange={() => { setBuyCurrency(currency); setNegotiatedTotal(""); }}
                         className="w-4 h-4"
                       />
                       <span className="text-sm font-medium">{currency} (Primary)</span>
@@ -1933,7 +1658,7 @@ export function BuyCalculator() {
                         type="radio"
                         name="buyTradeCurrency"
                         checked={buyCurrency === secondaryCurrency}
-                        onChange={() => setBuyCurrency(secondaryCurrency)}
+                        onChange={() => { setBuyCurrency(secondaryCurrency); setNegotiatedTotal(""); }}
                         className="w-4 h-4"
                       />
                       <span className="text-sm font-medium">{secondaryCurrency} (Secondary)</span>
@@ -2011,7 +1736,8 @@ export function BuyCalculator() {
                 </p>
               </div>
 
-              <div className="mt-6 flex gap-3 justify-end">
+              <div className="mt-6 flex flex-wrap gap-3 justify-end">
+                <Button variant="outline" disabled={savingPending || isCompletingDeal} onClick={handleSaveAsPending}>Save trade draft</Button>
                 <Button
                   variant="outline"
                   onClick={handleCancelInventorySelection}
@@ -2020,11 +1746,11 @@ export function BuyCalculator() {
                   Cancel
                 </Button>
                 <Button
-                  onClick={handleCompleteTradeWithInventory}
+                  onClick={() => openReview("trade")}
                   disabled={selectedInventoryIds.size === 0 || isCompletingDeal}
                   className="bg-green-600 hover:bg-green-700"
                 >
-                  {isCompletingDeal ? "Completing…" : "Complete Trade"}
+                  Review trade
                 </Button>
               </div>
             </CardContent>
@@ -2081,7 +1807,7 @@ export function BuyCalculator() {
                           </div>
                         </div>
                         <div className="text-sm font-semibold text-blue-600">
-                          {formatDual(values.finalTotal)}
+                          {formatDual(sharedValues?.lines[item.entryId] ?? values.finalTotal)}
                         </div>
                       </div>
                     );
@@ -2089,7 +1815,7 @@ export function BuyCalculator() {
                 </div>
                 <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                   <div className="text-lg font-bold text-blue-700">
-                    Total Cash Offer: {formatDual(selectedTotals.finalValue)}
+                    Total Cash Offer: {formatDual(sharedValues?.total ?? selectedTotals.finalValue)}
                   </div>
                 </div>
               </div>

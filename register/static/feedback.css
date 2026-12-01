@@ -1,0 +1,67 @@
+.top-tools, .modal-tools, .print-actions, .feedback-buttons {
+  display:flex; align-items:center; gap:.65rem;
+}
+.top-tools { min-width:0 }
+.modal-tools { flex-shrink:0 }
+.print-actions, .feedback-buttons { flex-wrap:wrap }
+.auth-footer { display:flex; align-items:center; flex-wrap:wrap }
+.auth-footer [data-feedback-page] { margin-left:auto }
+button[data-feedback-page] {
+  display:inline-flex; align-items:center; justify-content:center; gap:.35rem;
+  flex:0 0 auto; width:auto; min-height:34px; margin:0; padding:.35rem .65rem;
+  background:#fffdf2; color:#164d63; border:1px solid #83a99c;
+  border-radius:8px; box-shadow:none; font:650 12px/1.25 system-ui,sans-serif; cursor:pointer;
+}
+button[data-feedback-page]:hover { background:#e9f4e6; border-color:#477965 }
+.feedback-compose {
+  box-sizing:border-box; width:min(29rem,calc(100% - 2rem)); max-height:88vh; max-height:88dvh; margin:auto;
+  padding:0; overflow:auto; color:#143a49; background:#fffdf2; border:2px solid #124d67;
+  border-radius:12px; box-shadow:4px 5px 0 #17465a,0 12px 65px #0f332640;
+  font:normal 15px/1.5 system-ui,sans-serif; text-align:left;
+}
+.feedback-compose::backdrop { background:#12383980 }
+.feedback-compose * { box-sizing:border-box }
+.feedback-head, .feedback-actions { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 1.25rem }
+.feedback-head { background:#fff1b6; border-bottom:1px solid #c1cfb8 }
+.feedback-head h2 { color:#173d4c; font:750 1.45rem/1.2 system-ui,sans-serif; margin:0; letter-spacing:-.035em }
+.feedback-fields { padding:1.15rem 1.25rem; display:grid; gap:1rem }
+.feedback-fields p { margin:0; color:#435e5b; font:400 .9rem/1.5 system-ui,sans-serif }
+.feedback-fields p b { display:inline; margin-left:.35rem; color:#143a49 }
+.feedback-fields label, .feedback-filters label { display:grid; gap:.4rem; color:#153e4d; font:650 .86rem/1.4 system-ui,sans-serif }
+.feedback-fields :is(select,textarea), .feedback-filters select {
+  width:100%; border:1px solid #a5b8a8; color:#153e4d; background:white; border-radius:6px;
+  padding:.58rem .72rem; font:400 1rem/1.4 system-ui,sans-serif;
+}
+.feedback-fields textarea { resize:vertical; min-height:6rem }
+.feedback-actions { justify-content:flex-end; background:#edf5e8; border-top:1px solid #c1cfb8 }
+.feedback-compose button {
+  width:auto; margin:0; display:inline-flex; justify-content:center; align-items:center;
+  color:white; background:#174e69; padding:.55rem .95rem; border:1px solid #164761; border-radius:7px;
+  box-shadow:none; font:650 .87rem/1.3 system-ui,sans-serif; cursor:pointer;
+}
+.feedback-head button { width:2.2rem; height:2.2rem; padding:0; font-size:1.4rem; color:#174e69; background:transparent; border:0 }
+.feedback-compose button:disabled { opacity:.6; cursor:wait }
+.feedback-error { color:#81283c; font-size:.85rem }
+.feedback-compose :focus-visible, [data-feedback-page]:focus-visible { outline:3px solid #0f7690; outline-offset:2px }
+.feedback-filters { display:flex; align-items:flex-end; flex-wrap:wrap; gap:.75rem; padding:1rem 1.25rem }
+#feedback-items { padding:.2rem 1.25rem 1.25rem }
+.feedback-report { padding:1rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.feedback-report-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem }
+.feedback-report h3 { font-size:1rem; margin:0 }
+.feedback-source, .feedback-release { margin:.35rem 0 .5rem; color:var(--muted); font-size:.8rem }
+.feedback-description, .feedback-note { white-space:pre-wrap; margin:.65rem 0; font-size:.9rem; line-height:1.5 }
+.feedback-note { padding:.6rem .75rem; background:#f0f5e9; border-left:3px solid #739780 }
+.feedback-note b { display:block; font-size:.78rem }
+.feedback-decision summary { width:fit-content; color:#164d63; font-weight:650; font-size:.86rem; cursor:pointer }
+.feedback-decision form { display:grid; gap:.65rem; margin-top:.8rem; max-width:38rem }
+.feedback-confirmation { margin:.3rem 1.25rem .8rem; color:#1b654a; font-size:.9rem }
+.feedback-confirmation:empty { display:none }
+.feedback-empty { color:var(--muted); margin:.5rem 0 }
+@media(max-width:760px) {
+  .top-tools .top-meta { display:none }
+  .top-tools .top-meta:has(#connection-message:not(:empty)) { display:block; font-size:0 }
+  .top-tools #connection-message { font-size:10px }
+}
+@media print {
+  button[data-feedback-page], .feedback-compose, .feedback-compose::backdrop { display:none!important }
+}

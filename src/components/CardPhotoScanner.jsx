@@ -1,6 +1,8 @@
 import { getGradeOptions, getGradeLabel, gradeForCompany, normalizeGrading } from "@/utils/grading";
-import { useState, useCallback, useRef } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { useState, useCallback, useRef, useEffect } from "react";
+import { LiveCardCamera } from "@/components/LiveCardCamera";
+import { rankScannedPrintings, reviewedScanLine, scanReady, scanLanguage, scanCatalogScope, SCAN_LANGUAGES } from "@/utils/dealPhotoReview";
+import { SUPPORTED_CURRENCIES, getCardmarketAvg, computeTcgPrice } from "@/utils/cardHelpers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Camera, Upload, X, Check, AlertTriangle, Loader2, Search, RotateCcw, Trash2 } from "lucide-react";
@@ -27,9 +29,9 @@ function confidenceColor(c) {
 }
 
 function confidenceLabel(c) {
-  if (c >= 0.85) return "Matched";
-  if (c >= 0.5) return "Low confidence";
-  return "Not found";
+  if (c >= 0.85) return "Printing matched";
+  if (c >= 0.5) return "Check printing";
+  return "Manual review";
 }
 
 /**
@@ -37,12 +39,21 @@ function confidenceLabel(c) {
  * Three phases: Capture -> Processing -> Review.
  * Supports continuous scanning (Scan More) without overwriting previous results.
  */
-export function CardPhotoScanner({ onAddCards, onClose }) {
-  const { user } = useApp();
+export function CardPhotoScanner({ onAddCards, onClose, allowQuantity = false, onManualEntry }) {
+  const { user, currency = "EUR" } = useApp();
 
   const [phase, setPhase] = useState("capture");
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
+  const [liveCamera, setLiveCamera] = useState(false);
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!imageFile) { setImagePreview(null); return; }
+    const preview = URL.createObjectURL(imageFile);
+    setImagePreview(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [imageFile]);
   const [isDragging, setIsDragging] = useState(false);
 
   const [statusText, setStatusText] = useState("");
@@ -59,7 +70,7 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
   const handleFileSelect = useCallback((file) => {
     if (!file || !file.type.startsWith("image/")) return;
     setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
+    setLiveCamera(false);
     setError(null);
   }, []);
 
@@ -72,15 +83,19 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
 
   const resetCapture = useCallback(() => {
     setImageFile(null);
-    setImagePreview(null);
+    setLiveCamera(false);
     setError(null);
     setPhase("capture");
   }, []);
 
   // ── Phase 2: Processing ───────────────────────────────────────────
 
-  const handleScan = useCallback(async () => {
-    if (!imageFile || !user) return;
+  const handleScan = useCallback(async (file) => {
+    if (!file || request.current) return;
+    if (!user) { setError("Sign in to identify a card, or enter its details manually."); return; }
+    const controller = new AbortController();
+    request.current = controller;
+    setMatchProgress({ done: 0, total: 0 });
     setPhase("processing");
     setError(null);
     setStatusText("Analyzing photo...");
@@ -91,15 +106,17 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result.split(",")[1]);
         reader.onerror = reject;
-        reader.readAsDataURL(imageFile);
+        reader.readAsDataURL(file);
       });
 
+      if (controller.signal.aborted) return;
       const functions = getFunctions();
       const parseCardPhotoFn = httpsCallable(functions, "parseCardPhoto");
       const result = await parseCardPhotoFn({
         imageBase64: base64,
-        mimeType: imageFile.type || "image/jpeg",
+        mimeType: file.type || "image/jpeg",
       });
+      if (controller.signal.aborted) return;
       const { cards } = result.data;
 
       if (!cards || cards.length === 0) {
@@ -114,95 +131,68 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
       let completed = 0;
       const searchPromises = cards.map(async (detected, i) => {
         const nameQuery = (detected.name || "").trim();
-        const detectedNum = (detected.collectorNumber || "").replace(/^#/, "").trim();
-        const detectedSet = (detected.setName || "").toLowerCase();
-
-        let searchResults = [];
-        try {
-          searchResults = await apiSearchCardsHybrid(nameQuery, { maxResults: 15 });
-        } catch {
-          // search failed
-        }
-
-        // Score and re-rank by name closeness, collector number, and set
-        const detectedNameLower = nameQuery.toLowerCase();
-        if (searchResults.length > 1) {
-          const scored = searchResults.map((r) => {
-            let score = 0;
-            const rName = (r.name || "").toLowerCase();
-            const rNum = String(r.number || "").trim();
-            const rSet = (r.set || "").toLowerCase();
-
-            // Name matching (most important — "Giratina V" should not match "Giratina VSTAR")
-            if (rName === detectedNameLower) score += 20;
-            else if (rName.startsWith(detectedNameLower) && rName.length - detectedNameLower.length <= 2) score += 15;
-            else if (rName.includes(detectedNameLower)) score += 5;
-            else if (detectedNameLower.includes(rName)) score += 3;
-
-            // Collector number match
-            if (detectedNum) {
-              if (rNum === detectedNum || rNum === detectedNum.split("/")[0]) score += 15;
-            }
-
-            // Set match
-            if (detectedSet && rSet) {
-              if (rSet === detectedSet) score += 10;
-              else if (rSet.includes(detectedSet) || detectedSet.includes(rSet)) score += 4;
-            }
-
-            return { card: r, score };
-          });
-          scored.sort((a, b) => b.score - a.score);
-          searchResults = scored.map((s) => s.card);
-        }
-
-        const bestMatch = searchResults.length > 0 ? searchResults[0] : null;
-
-        // Fetch prices for best match (non-blocking for the UI)
-        let enrichedMatch = bestMatch;
-        if (bestMatch && !bestMatch.prices?.tcgplayer && !bestMatch.prices?.cardmarket) {
+        const language = scanLanguage(detected.language);
+        const languageScope = scanCatalogScope(language);
+        const query = [nameQuery, detected.collectorNumber].filter(Boolean).join(" ");
+        let results = [];
+        if (nameQuery && languageScope) {
           try {
-            const prices = await apiFetchMarketPrices(bestMatch);
-            if (prices) enrichedMatch = enrichCardWithMarketPrices({ ...bestMatch }, prices);
-          } catch { /* prices failed, card still usable */ }
+            results = await apiSearchCardsHybrid(query, { maxResults: 20, languageScope, signal: controller.signal });
+            if (!results.length && query !== nameQuery && !controller.signal.aborted) {
+              results = await apiSearchCardsHybrid(nameQuery, { maxResults: 20, languageScope, signal: controller.signal });
+            }
+          } catch { /* The detected fields can still be corrected by hand. */ }
         }
-
+        const ranked = rankScannedPrintings(detected, results);
+        const best = ranked[0];
+        const exact = best?.exact && ranked.filter((candidate) => candidate.exact).length === 1 && detected.confidence >= 0.85;
+        let enrichedMatch = best?.card || null;
+        // The name-based pricing endpoint is English. Use the Japanese catalog's
+        // own embedded evidence for a Japanese printing.
+        if (enrichedMatch && languageScope === "english" && !controller.signal.aborted &&
+            !getCardmarketAvg(enrichedMatch) && !computeTcgPrice(enrichedMatch)) {
+          try {
+            const prices = await apiFetchMarketPrices(enrichedMatch);
+            if (prices) enrichedMatch = enrichCardWithMarketPrices({
+              ...enrichedMatch, prices: { ...enrichedMatch.prices },
+            }, prices);
+          } catch { /* The printing can be confirmed without a market quote. */ }
+        }
+        if (controller.signal.aborted) return null;
         completed++;
         setMatchProgress({ done: completed, total: cards.length });
         setStatusText(`Matching cards... (${completed}/${cards.length})`);
-
-        const firstName = nameQuery.toLowerCase().split(" ")[0];
-        const matchConfidence = enrichedMatch
-          ? Math.min(detected.confidence, firstName && enrichedMatch.name?.toLowerCase().includes(firstName) ? 0.95 : 0.6)
-          : Math.min(detected.confidence, 0.3);
-
         const grading = normalizeGrading(detected.gradingCompany || "PSA", detected.grade);
         return {
           _scanId: `scan-${Date.now()}-${i}`,
           detected,
           match: enrichedMatch,
-          confidence: matchConfidence,
+          confidence: exact ? detected.confidence : best ? 0.6 : 0.3,
+          confirmed: !!exact,
+          quantity: 1, language,
           rejected: false,
           condition: "NM",
           isGraded: detected.isGraded || false,
           gradingCompany: grading?.gradingCompany || detected.gradingCompany || "PSA",
           grade: grading?.grade || "",
           manualPrice: "",
-          manualPriceCurrency: "USD",
-          searchResults: searchResults.slice(0, 8),
+          manualPriceCurrency: currency,
+          searchResults: ranked.map((entry) => entry.card).slice(0, 8),
           showAlternatives: false,
         };
       });
 
       const matched = await Promise.all(searchPromises);
+      if (controller.signal.aborted) return;
       setReviewCards(matched);
       setPhase("review");
     } catch (err) {
-      console.error("Card scan failed:", err);
+      if (controller.signal.aborted) return;
       setError(err.message || "Failed to scan cards. Please try again.");
       setPhase("capture");
     }
-  }, [imageFile, user]);
+    finally { if (request.current === controller) request.current = null; }
+  }, [user, currency]);
 
   // ── Phase 3: Review ───────────────────────────────────────────────
 
@@ -216,7 +206,7 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
     setReviewCards((prev) =>
       prev.map((c) =>
         c._scanId === scanId
-          ? { ...c, match: altCard, confidence: 0.85, showAlternatives: false }
+          ? { ...c, match: altCard, confidence: 0.85, confirmed: true, manualPrice: "", showAlternatives: false }
           : c
       )
     );
@@ -225,26 +215,8 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
   const confirmCards = useCallback(() => {
     const accepted = reviewCards
       .filter((c) => !c.rejected)
-      .map((c) => ({
-        id: c.match?.id || `manual-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        name: c.match?.name || c.detected.name || "Unknown Card",
-        set: c.match?.set || c.detected.setName || "",
-        number: c.match?.number || c.detected.collectorNumber || "",
-        rarity: c.match?.rarity || c.detected.rarity || "",
-        image: c.match?.image || "",
-        prices: c.match?.prices || {},
-        condition: c.condition,
-        isGraded: c.isGraded,
-        gradingCompany: c.isGraded ? c.gradingCompany : null,
-        grade: c.isGraded ? c.grade : null,
-        gradedPrice: c.isGraded && c.manualPrice ? c.manualPrice : null,
-        gradedPriceCurrency: c.isGraded ? c.manualPriceCurrency : null,
-        manualPrice: !c.isGraded && c.manualPrice ? c.manualPrice : null,
-        manualPriceCurrency: c.manualPriceCurrency || "USD",
-        notes: "",
-        isManualEntry: !c.match || c.confidence < 0.85 || !!c.manualPrice,
-        _fromScan: true,
-      }));
+      .filter(scanReady)
+      .map(reviewedScanLine);
 
     if (accepted.length > 0) {
       onAddCards(accepted);
@@ -256,7 +228,19 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
     resetCapture();
   }, [confirmCards, resetCapture]);
 
-  const acceptedCount = reviewCards.filter((c) => !c.rejected).length;
+  const accepted = reviewCards.filter((c) => !c.rejected);
+  const acceptedCount = accepted.reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+  const canAdd = accepted.length > 0 && accepted.every(scanReady);
+  function editPrinting(card) {
+    updateCard(card._scanId, {
+      detected: { ...card.detected, name: card.match?.name || card.detected.name,
+        setName: card.match?.set || card.detected.setName,
+        collectorNumber: card.match?.number || card.detected.collectorNumber,
+        variant: card.match?.variant || card.match?.finish || card.detected.variant },
+      match: null, confidence: 0.3, confirmed: false, manualPrice: "",
+      showAlternatives: false,
+    });
+  }
 
   // ── Render ────────────────────────────────────────────────────────
 
@@ -268,7 +252,7 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
           {phase === "processing" && "Identifying Cards"}
           {phase === "review" && "Review Detected Cards"}
         </h2>
-        <Button variant="ghost" size="icon" onClick={onClose}>
+        <Button variant="ghost" size="icon" aria-label="Close scanner" onClick={onClose}>
           <X className="h-5 w-5" />
         </Button>
       </div>
@@ -287,7 +271,12 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
             Take a photo or upload an image of Pokemon cards laid out on a table. Works best with 1-5 cards per photo, face-up and clearly visible.
           </p>
 
-          {!imagePreview ? (
+          {liveCamera ? (
+            <LiveCardCamera onClose={() => setLiveCamera(false)} onCapture={(file) => {
+              handleFileSelect(file);
+              handleScan(file);
+            }} />
+          ) : !imagePreview ? (
             <div
               className={`relative flex flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed p-8 transition-colors ${
                 isDragging
@@ -302,7 +291,10 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
               <p className="text-sm text-muted-foreground">
                 Drag & drop a photo, or use the buttons below
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
+                {navigator.mediaDevices?.getUserMedia && (
+                  <Button onClick={() => setLiveCamera(true)}><Camera className="h-4 w-4 mr-2" /> Live camera</Button>
+                )}
                 <Button variant="outline" onClick={() => cameraInputRef.current?.click()}>
                   <Camera className="h-4 w-4 mr-2" />
                   Take Photo
@@ -346,7 +338,7 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
                 </Button>
               </div>
               <div className="flex gap-2">
-                <Button className="flex-1" onClick={handleScan}>
+                <Button className="flex-1" onClick={() => handleScan(imageFile)}>
                   <Search className="h-4 w-4 mr-2" />
                   Identify Cards
                 </Button>
@@ -357,6 +349,7 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
               </div>
             </div>
           )}
+          {onManualEntry && <Button variant="outline" onClick={onManualEntry}>Enter card manually</Button>}
         </div>
       )}
 
@@ -453,14 +446,57 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
 
                       {!card.rejected && (
                         <>
+                          <p className="text-xs text-muted-foreground">
+                            {card.language || "Language unknown"}
+                            {(card.match?.variant || card.match?.finish) && ` · ${card.match.variant || card.match.finish}`}
+                          </p>
+                          {card.match ? (
+                            <div className="space-y-1">
+                              {!card.isGraded && <p className="text-xs">
+                                {[
+                                  [getCardmarketAvg(card.match), "Cardmarket guide", card.match.prices?.cardmarket?.currency || "EUR"],
+                                  [computeTcgPrice(card.match), "TCGplayer market", card.match.prices?.tcgplayer?.currency || "USD"],
+                                ].filter(([value]) => value > 0).map(([value, name, unit]) =>
+                                  `${name} ${value.toFixed(2)} ${unit}`).join(" · ") || "No market reference available"}
+                              </p>}
+                              <button type="button" className="text-xs text-primary underline"
+                                onClick={() => editPrinting(card)}>Edit printing manually</button>
+                            </div>
+                          ) : (
+                            <div className="grid gap-1">
+                              {[["name", "Card name"], ["setName", "Set"], ["collectorNumber", "Collector number"], ["variant", "Printing / finish"]].map(([key, label]) => (
+                                <label key={key} className="text-xs">{label}
+                                  <Input value={card.detected[key] || ""} onChange={(e) => updateCard(card._scanId, {
+                                    detected: { ...card.detected, [key]: e.target.value }, confirmed: false,
+                                  })} />
+                                </label>
+                              ))}
+                              <label className="text-xs">Language
+                                <select value={card.language} className="ml-1 rounded border p-1"
+                                  onChange={(e) => updateCard(card._scanId, { language: e.target.value, confirmed: false, searchResults: [] })}>
+                                  {[...new Set([card.language, ...SCAN_LANGUAGES])].map((lang) =>
+                                    <option key={lang} value={lang}>{lang || "Unknown"}</option>)}
+                                </select>
+                              </label>
+                            </div>
+                          )}
+                          {!card.confirmed && <Button variant="outline" size="sm"
+                            disabled={!(card.match?.name || card.detected.name || "").trim()}
+                            onClick={() => updateCard(card._scanId, { confirmed: true })}>Confirm this printing</Button>}
                           {/* Condition + Graded toggle */}
                           <div className="flex items-center gap-2 flex-wrap">
                             {!card.isGraded && (
                               <ConditionSelect
+                                aria-label="Condition"
                                 value={card.condition}
                                 onChange={(v) => updateCard(card._scanId, { condition: v })}
                               />
                             )}
+                            {allowQuantity && <label className="flex items-center gap-1 text-xs">
+                              Qty <Input type="number" min="1" max="999" step="1" value={card.quantity}
+                                onChange={(e) => updateCard(card._scanId, { quantity: e.target.value })}
+                                className="h-8 w-16" />
+                            </label>}
                             <label className="flex items-center gap-1 text-xs cursor-pointer">
                               <input
                                 type="checkbox"
@@ -528,10 +564,8 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
                                 }
                                 className="rounded border px-1 py-0.5 text-xs h-7"
                               >
-                                <option value="USD">USD</option>
-                                <option value="EUR">EUR</option>
-                                <option value="GBP">GBP</option>
-                                <option value="JPY">JPY</option>
+                                {[...new Set([...SUPPORTED_CURRENCIES.map(({ code }) => code), "JPY", card.manualPriceCurrency])].map((code) =>
+                                  <option key={code} value={code}>{code}</option>)}
                               </select>
                             </div>
                           )}
@@ -594,12 +628,12 @@ export function CardPhotoScanner({ onAddCards, onClose }) {
             <Button
               className="flex-1"
               onClick={() => { confirmCards(); onClose(); }}
-              disabled={acceptedCount === 0}
+              disabled={!canAdd}
             >
               <Check className="h-4 w-4 mr-2" />
               Add {acceptedCount} Card{acceptedCount !== 1 ? "s" : ""}
             </Button>
-            <Button variant="outline" onClick={handleScanMore} disabled={acceptedCount === 0}>
+            <Button variant="outline" onClick={handleScanMore} disabled={!canAdd}>
               <Camera className="h-4 w-4 mr-2" />
               Add & Scan More
             </Button>

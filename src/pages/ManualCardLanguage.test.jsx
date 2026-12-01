@@ -52,7 +52,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await act(async () => root.unmount());
-  host.remove(); localStorage.clear();
+  host.remove(); localStorage.clear(); sessionStorage.clear();
 });
 afterAll(() => vi.unstubAllGlobals());
 function buttons(text) {
@@ -85,13 +85,17 @@ it.each([
   { name: "trade", Component: TradeCalculator, itemsKey: "tradeItems", action: "Confirm Trade", isTrade: true },
 ])("preserves Japanese identity when the $name calculator uses $action", async ({ Component, itemsKey, action, isTrade }) => {
   mocks.app[itemsKey] = [{ ...japanese }];
-  mocks.app.collectionItems = [{ entryId: "outgoing", name: "Pikachu", number: "25", set: "Base Set", condition: "NM", language: "English", isJapanese: false, prices: {} }];
+  mocks.app.collectionItems = [{ entryId: "outgoing", name: "Pikachu", overridePrice: 56, number: "25", set: "Base Set", condition: "NM", language: "English", isJapanese: false, prices: {} }];
   await act(async () => root.render(<Component />));
   await click("Select All");
   await click(action);
   if (isTrade) {
     await click("Select All", true);
-    await click("Complete Trade");
+    await click(itemsKey === "buyItems" ? "Review trade" : "Complete Trade");
+  }
+  if (itemsKey === "buyItems") {
+    expect(mocks.save).not.toHaveBeenCalled();
+    await click(isTrade ? "Confirm trade" : "Confirm purchase");
   }
   expect(mocks.error).not.toHaveBeenCalled();
   expect(mocks.app.setCollectionItems).toHaveBeenCalledTimes(1);
@@ -99,6 +103,7 @@ it.each([
     name: "Hungry Snorlax", language: "Japanese", isJapanese: true,
   }));
   if (itemsKey === "buyItems") {
+    expect(mocks.save.mock.calls[0][4].payload.itemsIn).toContainEqual(expect.objectContaining({ language: "Japanese", isJapanese: true }));
     expect(mocks.save.mock.calls[0][2]).toContainEqual(expect.objectContaining({ language: "Japanese", isJapanese: true }));
   } else {
     expect(mocks.setDoc.mock.calls.find(([ref]) => ref.path === "collections/test")[1].items)

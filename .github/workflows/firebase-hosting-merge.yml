@@ -22,8 +22,8 @@ jobs:
       - run: npm ci
       - run: npm --prefix functions ci
       - run: npm run lint
-      - run: npm test && npm --prefix functions test
-      - run: npx --yes --package firebase-tools@15.29.0 firebase emulators:exec --only firestore --project demo-rafchu-review 'node --test tests/firestore.rules.test.mjs'
+      - run: npm test && npm --prefix functions test && npm run test:register
+      - run: npx --yes --package firebase-tools@15.29.0 firebase emulators:exec --only firestore --project demo-rafchu-review 'node --test tests/firestore.rules.test.mjs && npm run test:vendor-records'
       - run: npm run build
       - name: Deploy Firestore rules before Hosting
         env:

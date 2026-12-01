@@ -1,0 +1,2 @@
+# Optional Bluetooth writer for a store-side Python 3.10+ environment.
+gicisky-tag @ git+https://github.com/fpoli/gicisky-tag.git@9c950889093c291ce5bd006f1553d377a179e92b

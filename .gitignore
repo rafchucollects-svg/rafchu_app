@@ -59,3 +59,9 @@ Supercell*
 .firebase/
 public/cardladder-companion/
 public/cardmarket-companion/
+
+# Bundled public catalog; local register state stays outside the distributable.
+!register/reference_catalog/tcgdex.zip
+register/data/
+register/**/*.sqlite3*
+register/**/__pycache__/

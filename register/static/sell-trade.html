@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123839">
+  <title>Sell or trade your cards · Rafchu Register</title>
+  <link rel="icon" href="/static/rafchu-logo.png" type="image/png">
+  <link rel="stylesheet" href="/static/sell-trade.css">
+  <script defer src="/static/sell-trade.js"></script>
+</head>
+<body>
+  <header class="mast"><div class="wrap"><img src="/static/rafchu-logo.png" alt="" width="38" height="38"><img src="/static/rafchu-wordmark.svg" alt="Rafchu Register" width="128" height="38"></div></header>
+  <main class="wrap">
+    <header class="intro">
+      <div><h1>Sell or trade your cards</h1><p>List your ungraded Pokémon cards to get an offer from Rafchu Register. We’ll email your prices once we’ve checked the market for each printing and condition.</p></div>
+      <img src="/static/rafchu-logo.png" alt="" width="158" height="158">
+    </header>
+    <noscript><p>This form needs JavaScript to search for cards and submit your list.</p></noscript>
+    <p id="load-error" role="alert" hidden></p>
+    <div class="offer-layout" id="intake" hidden>
+      <section class="panel card-panel" aria-labelledby="list-heading">
+        <h2 id="list-heading">Your card list</h2>
+        <form id="find-card" role="search">
+          <div class="search-fields">
+            <label>Card name, set or collector number<input name="query" type="search" placeholder="e.g. Umbreon VMAX 215/203" maxlength="160" autocomplete="off" spellcheck="false" aria-controls="matches"></label>
+            <label>Printed language<select name="language"></select></label>
+            <button type="submit" class="secondary">Search</button>
+          </div>
+          <p id="search-status" role="status"></p>
+          <ul id="matches" class="results" aria-label="Matching printings" hidden></ul>
+        </form>
+        <details id="manual">
+          <summary>Enter a printing manually</summary>
+          <form id="manual-card" class="manual-fields">
+            <label>Card name<input name="name" required maxlength="160"></label>
+            <label>Set name<input name="set_name" required maxlength="160"></label>
+            <label>Collector number (if printed)<input name="number" placeholder="e.g. 215/203" maxlength="80"></label>
+            <label>Printed language<input name="language" value="English" required list="languages" maxlength="80"></label>
+            <datalist id="languages"></datalist>
+            <button class="secondary" type="submit">Add printing</button>
+          </form>
+        </details>
+        <div class="list-title"><h3>Selected cards</h3><span id="count" role="status">0 cards</span></div>
+        <p id="empty-list">Search above to add your first card.</p>
+        <ol id="cards" aria-label="Selected cards"></ol>
+      </section>
+      <section class="panel offer-panel" aria-labelledby="offer-heading">
+        <h2 id="offer-heading">Your offer</h2>
+        <form id="offer-form">
+          <fieldset class="payout"><legend>What would you like to receive?</legend>
+            <label><input type="radio" name="method" value="cash" checked>Cash</label>
+            <label><input type="radio" name="method" value="store_credit">Store credit</label>
+          </fieldset>
+          <label>Your name<input name="name" autocomplete="name" required maxlength="80"></label>
+          <label>Email for your offer<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+          <section class="terms" aria-label="Offer conditions"><strong>Subject to condition</strong><p>Bring your cards to the shop with your offer reference. Staff will check each card’s printing and condition before approving the final amount.</p></section>
+          <button type="submit" class="primary" id="send">Request an offer</button>
+          <p class="error" id="form-error" role="alert"></p>
+        </form>
+      </section>
+    </div>
+    <section class="panel confirmation" id="confirmation" aria-labelledby="result-title" hidden>
+      <h2 id="result-title" tabindex="-1">Your list is in the queue</h2>
+      <p id="result-message"></p>
+      <div><strong>Offer reference</strong><code id="reference"></code></div>
+      <p>Keep this reference for your visit. Your offer is subject to the shop’s inspection and approval of the cards.</p>
+      <a class="secondary" href="/sell-trade">Submit another list</a>
+    </section>
+  </main>
+</body>
+</html>

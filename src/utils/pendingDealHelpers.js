@@ -50,7 +50,7 @@ export function normalizePendingDeal(deal, defaultPct = 70) {
     id,
     date: deal.date || new Date(addedAt).toISOString(),
     description: String(deal.description || "Pending deal").slice(0, 20),
-    totalValue: Number(deal.totalValue) || 0,
+    totalValue: deal.totalValue === null ? null : Number(deal.totalValue) || 0,
     items,
   };
 }
@@ -92,4 +92,26 @@ export function readPendingDealsFromStorage(storage, uid) {
     buyDeals: read(`buy_pending_${uid}`),
     tradeDeals: read(`trade_pending_${uid}`),
   };
+}
+
+
+// Apply a single explicit operator change to the latest owner document.
+export function updatePendingDeals(data, change, defaultPct) {
+  const deals = mergePendingDeals([data.buyDeals, data.tradeDeals], defaultPct);
+  const existing = deals.find(row => row.id === change.id);
+  const version = deal => Number(deal?.revision || 0);
+  if (change.remove || change.expected) {
+    const expected = change.remove || change.expected;
+    if (!existing && change.remove) return deals;
+    if (!existing || version(existing) !== version(expected) || pendingDealSignature(existing) !== pendingDealSignature(expected)) {
+      throw new Error("This draft changed on another device. Reload it before saving.");
+    }
+    return change.remove ? deals.filter(row => row.id !== change.id) : deals.map(row => row.id === change.id ? change.add : row);
+  }
+  if (existing) {
+    if (pendingDealSignature(existing) === pendingDealSignature(change.add)) return deals;
+    throw new Error("A different draft already uses this reference.");
+  }
+  if (deals.length >= 5) throw new Error("Five pending deals are already saved. Complete or delete one first.");
+  return [...deals, change.add];
 }

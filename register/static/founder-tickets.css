@@ -1,0 +1,57 @@
+.founder-tickets { padding: 0; border: 0; margin: 0; min-inline-size: 0 }
+.founder-tickets [hidden] { display: none }
+.founder-tickets [data-ticket-more] { margin: 0 20px 16px }
+.ticket-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px }
+.ticket-metric { display: grid; align-content: start; gap: 5px; min-height: 114px; padding: 14px 16px; text-align: left; border: 1.5px solid #97b7ac; border-radius: 9px; background: var(--paper); box-shadow: 2px 3px 0 #d4dfce }
+.ticket-metric > span { display: flex; align-items: center; gap: 7px; font-weight: 680; font-size: .82rem }
+.ticket-metric svg { color: #1c756e }
+.ticket-metric > strong { font: 760 clamp(1.8rem, 2.9vw, 2.4rem)/1.1 var(--sans); letter-spacing: -.055em; font-variant-numeric: tabular-nums; color: var(--blue) }
+.ticket-metric small { color: var(--muted); font-size: .75rem }
+.ticket-metric[aria-pressed="true"] { background: var(--side); border-color: var(--side); color: var(--paper) }
+.ticket-metric[aria-pressed="true"] strong { color: var(--sun) }
+.ticket-metric[aria-pressed="true"] :is(svg, small) { color: #c7eadc }
+.ticket-metric:hover { border-color: #146b65 }
+.ticket-insights { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; margin: 0 0 19px }
+.ticket-insights > section { padding: 16px 18px }
+.ticket-insight-title { display: flex; gap: 8px; justify-content: space-between; align-items: center }
+.ticket-insight-title h2 { color: var(--blue); font-size: 1.13rem }
+.ticket-insight-title h2 span { font-size: .85rem; padding: 3px 8px; border-radius: 100px; background: #ffebae; color: #634409; vertical-align: middle }
+.ticket-insights p, .ticket-insight-empty { margin: 6px 0 0; color: var(--muted); font-size: .83rem; line-height: 1.4 }
+.ticket-insight-empty { margin-top: 12px }
+.ticket-insights ul { list-style: none; padding: 0; margin: 9px 0 0 }
+.ticket-insights li + li { border-top: 1px solid var(--line) }
+.ticket-insights li a { padding: 6px 0; display: grid; gap: 3px; overflow-wrap: anywhere; color: var(--blue); font-size: .875rem }
+.ticket-insights li a:hover strong { text-decoration: underline }
+.ticket-insights li small { color: var(--muted); font-size: .75rem }
+.ticket-categories { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px }
+.ticket-categories button { font-size: .78rem; display: inline-flex; gap: 6px; align-items: center; border: 1px solid #aac3b6; border-radius: 6px; padding: 6px 9px; min-height: 32px; color: #234e43 }
+.ticket-categories b { min-width: 1.2em; text-align: center; font-variant-numeric: tabular-nums }
+.ticket-categories button:hover, .ticket-categories button[aria-pressed="true"] { background: var(--soft); border-color: #37665b }
+.ticket-categories button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #37665b; font-weight: 650 }
+.ticket-search { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; padding: 12px 20px 16px; border-bottom: 1px solid var(--line) }
+.ticket-search .field { margin: 0; min-width: 0; flex: 1 1 130px }
+.ticket-search .field:first-child { flex: 2 1 185px }
+.ticket-search .field :is(input, select) { width: 100% }
+.ticket-message { padding: 12px 20px; color: var(--ink); font-size: 14px }
+.ticket-message:empty { display: none }
+.founder-ticket { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 16px 24px; padding: 18px 20px }
+.founder-ticket + .founder-ticket { border-top: 1px solid var(--line) }
+.ticket-content { min-width: 0; flex: 1 1 260px; overflow-wrap: anywhere }
+.ticket-content h3 { margin: 0; font-size: 1rem; line-height: 1.4 }
+.ticket-content h3 a { color: var(--ink); text-decoration: none }
+.ticket-content h3 a:hover { text-decoration: underline }
+.ticket-content h3 span, .ticket-meta small { color: var(--muted) }
+.ticket-owners { font-size: .8rem; margin: 6px 0 0 }
+.ticket-description { margin: 9px 0; font-size: .9rem; line-height: 1.5; white-space: pre-wrap }
+.ticket-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px }
+.ticket-meta span { border: 1px solid #b9d5c8; border-radius: 6px; padding: 2px 7px; background: #edf6ef; font-size: .74rem }
+.ticket-meta small { font-size: .78rem }
+.ticket-progress { display: flex; align-items: flex-end; gap: 8px }
+.ticket-progress select { min-width: 8rem }
+.ticket-progress button:disabled { opacity: .55 }
+@media (max-width: 760px) {
+  .ticket-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+  .ticket-metric { padding: 11px 12px; min-height: 84px }
+  .ticket-insights { grid-template-columns: minmax(0, 1fr); gap: 10px }
+  .ticket-search { padding-inline: 14px }
+}

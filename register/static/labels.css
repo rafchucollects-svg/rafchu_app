@@ -1,0 +1,43 @@
+* { box-sizing: border-box }
+body { margin: 0; font: 15px/1.4 system-ui,sans-serif; color: #143a4a; background: #fdf9eb }
+main { margin: 2rem auto; max-width: 960px; padding: 1rem }
+header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin-bottom: 2rem;
+  padding: 1.5rem 2rem; background: #ffeb8e; border: 2px solid #123d51; border-radius: 16px;
+  box-shadow: 4px 4px 0 #123d51 }
+.brand { display: inline-flex; align-items: center; gap: .5rem; text-decoration: none; font-weight: 900; color: #0a487c }
+.brand img { width: 28px; height: 28px }
+h1 { margin: .75rem 0 0; font: 850 clamp(24px,5vw,40px)/1 system-ui,sans-serif; letter-spacing: -.055em }
+p { font-size: 14px; margin-bottom: 0 }
+button { flex: none; background: #0c4c80; color: white; border: 2px solid #123447; border-radius: 8px;
+  padding: .8rem 1.3rem; font: 700 14px system-ui,sans-serif; cursor: pointer; box-shadow: 2px 2px 0 #123447 }
+button:focus-visible, a:focus-visible { outline: 3px solid #b7295b; outline-offset: 3px }
+.label-issue { display:grid; gap:.4rem; margin-bottom:1rem; max-width:32rem }
+.label-issue label { font-weight:650 }
+.label-issue input { font:inherit; padding:.5rem .7rem; border:1px solid #718687; border-radius:6px }
+.label-issue p:empty,.print-instruction { display:none }
+.print-history { margin-bottom:1.3rem }
+.print-history summary { cursor:pointer; font-weight:650 }
+.sheet-navigation { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; margin:0 0 1.25rem }
+.sheet-navigation a { color:#0c4c80; font-weight:700 }
+.labels { display: flex; flex-wrap: wrap; gap: 0; align-content: flex-start }
+article { break-inside: avoid; page-break-inside: avoid; width: 50mm; height: 25mm; display: flex;
+  align-items: center; padding: 1mm; background: white; color: black; outline: 1px dashed #9a9d96;
+  outline-offset: -1px; overflow: hidden }
+svg { width: 22mm; height: 22mm; flex: none }
+section { font: 6pt/1.12 system-ui,sans-serif; display: grid; gap: .65mm; width: 25mm; overflow: hidden; overflow-wrap: anywhere }
+small { font-size: 5pt; font-weight: 900; letter-spacing: .55pt }
+strong { font-size: 7pt }
+article strong,article span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  max-height:2.24em; overflow:hidden }
+code { font-size: 5.1pt }
+article code { white-space:nowrap }
+@media (max-width: 540px) { main { margin: 0 auto } header { align-items: flex-start; flex-direction: column; padding: 1rem } }
+@page { margin: 0 }
+@media print {
+  body,main { background: white; margin: 0; padding: 0; max-width: none }
+  header,.label-issue,.print-history,.sheet-navigation { display: none }
+  .labels { display: block; font-size: 0 }
+  .tracked-labels:not(.print-ready) .labels { display:none }
+  .tracked-labels:not(.print-ready) .print-instruction { display:block; margin:1rem }
+  article { outline: none; display: inline-flex; vertical-align: top }
+}

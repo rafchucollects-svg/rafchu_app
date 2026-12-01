@@ -44,6 +44,10 @@ const connectionNavigation = [
 
 const vendorNavigation = [
   { label: "Inventory", to: "/vendor/inventory", icon: Store },
+  { label: "Counter checkout", to: "/vendor/checkout", icon: ShoppingBag },
+  { label: "Stock control", to: "/vendor/stock-control", icon: Package },
+  { label: "Till close", to: "/vendor/till-close", icon: Receipt },
+  { label: "Shop register", to: "/vendor/shop-register", icon: Store },
   { label: "Vendor insights", to: "/vendor/insights", icon: TrendingUp },
   { label: "Wishlist insights", to: "/vendor/wishlist-insights", icon: Heart },
   { label: "Deal calculator", to: "/vendor/deal-calculator", icon: Sparkles },

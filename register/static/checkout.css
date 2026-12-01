@@ -1,0 +1,85 @@
+.till-layout { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(15rem,1fr); gap:1rem; align-items:start }
+.till-layout .block { margin:0 }
+.till-scanbox,#till-payment { padding:1.1rem }
+#till-scan,#till-history { display:flex; align-items:flex-end; gap:.65rem }
+#till-scan .field,#till-history .field { flex:1; min-width:0 }
+#till-scan .btn,#till-history .btn { flex-shrink:0 }
+#till-message { color:#155454; font-size:.83rem; font-weight:650; overflow-wrap:anywhere }
+#till-message:not(:empty) { margin-top:.6rem }
+.till-empty { margin:0; padding:1rem 1.1rem 1.35rem; border-top:1px solid var(--line,#d4dcd7); color:var(--muted,#526369) }
+.till-lines { list-style:none; margin:0; padding:0 }
+.till-line { display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; padding:.9rem 1.1rem; border-top:1px solid var(--line,#d4dcd7) }
+.till-line > div { min-width:0 }
+.till-line small,.till-line code,.till-receipt-row small { display:block; margin-top:.22rem; color:var(--muted,#526369); overflow-wrap:anywhere; font-size:.79rem }
+.till-line > strong,.till-line-price>strong { white-space:nowrap }
+.till-line-price { text-align:right }
+.till-line-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.32rem; margin-top:.45rem }
+.till-warning { display:block; margin-top:.35rem; color:#8c3518; font-size:.86rem; font-weight:650 }
+#till-payment fieldset { margin:1rem 0; padding:0; border:0; display:grid; gap:.85rem }
+#till-payment > p { color:var(--muted,#526369); font-size:.86rem; line-height:1.4 }
+#till-payment > button { width:100% }
+.till-total,.till-pair,.till-receipt-row { display:flex; align-items:center; justify-content:space-between; gap:1rem }
+.till-total { border-radius:.75rem; background:#e0f2e8; color:#123839; padding:.9rem; font-weight:650 }
+.till-total strong { font-size:1.5rem; white-space:nowrap }
+.till-pair { padding:.45rem .15rem; font-size:.9rem }
+.till-receipt-row { width:100%; border:0; border-top:1px solid var(--line,#d4dcd7); background:transparent; text-align:left; padding:.85rem 0; cursor:pointer; font:inherit; color:inherit }
+.till-history-list { margin:1rem 0 }
+.dialog-body .till-line { padding:.75rem 0 }
+.till-paper { margin:0; padding:1.5rem .65rem; font:14px/1.45 system-ui,sans-serif; color:#183a3a; background:#f4f5ee }
+.till-paper main { box-sizing:border-box; width:100%; max-width:400px; margin:0 auto; background:white; padding:1.3rem; overflow-wrap:anywhere }
+.till-paper header { border-top:4px solid #0f6464 }
+.till-paper h1,.till-paper h2,.till-paper p { margin:.5rem 0 }
+.till-paper h2 { font-size:1rem }
+.till-paper table { width:100%; border-collapse:collapse; margin:1rem 0 }
+.till-paper th,.till-paper td { text-align:left; padding:.45rem 0; border-bottom:1px dashed #a4aba5; vertical-align:top }
+.till-paper th:last-child,.till-paper td:last-child { text-align:right; white-space:nowrap; padding-left:.6rem }
+.till-paper small,.till-paper code { display:block; color:#465555; font-size:.78em }
+.till-paper section > div { display:flex; justify-content:space-between; gap:.8rem; margin:.3rem 0 }
+.till-paper button { margin-top:1rem; padding:.55rem .7rem; color:white; border:0; background:#175757; border-radius:.4rem; cursor:pointer }
+@media (max-width:760px) {
+  .till-layout { grid-template-columns:1fr }
+  .till-line { padding:.75rem }
+}
+@media print {
+  .till-paper { padding:0; color:#000; background:#fff; font-size:10pt }
+  .till-paper main { width:100%; max-width:85mm; margin:0; padding:1mm }
+  .till-paper tr { break-inside:avoid }
+  .till-paper button { display:none }
+}
+.till-pickup { margin:1rem 1rem 0; border-left:.25rem solid #08807d; padding:.7rem .95rem; background:#e3f4ed }
+.till-pickup small,.till-pickup p { display:block; margin:.3rem 0; font-size:.88rem }
+.till-pickup ul { margin:.4rem 0 .7rem; padding-left:1rem; font-size:.85rem }
+.pickup-toolbar,#pickup-scan { display:flex; align-items:flex-end; gap:.65rem }
+.pickup-toolbar { padding:1rem; flex-wrap:wrap }
+.pickup-toolbar .field,#pickup-scan .field { flex:1; min-width:9rem }
+.pickup-toolbar button { margin-bottom:.06rem }
+#pickup-results { padding:0 1rem 1rem }
+#pickup-save fieldset { border:0; padding:0; margin:1rem 0; display:grid; gap:.65rem }
+#pickup-save > p,#pickup-feedback { font-size:.86rem }
+#pickup-save > button { width:100% }
+.drawer-results { padding:0 1rem 1rem }
+.drawer-summary { width:100%; border-collapse:collapse; font-size:.9rem }
+.drawer-summary th,.drawer-summary td { text-align:right; padding:.4rem .3rem; border-bottom:1px solid var(--line,#d4dcd7) }
+.drawer-summary th:first-child { text-align:left }
+.drawer-payment[hidden] { display:none }
+#till-payment > small { display:block; margin:0 0 .5rem; color:var(--muted,#526369) }
+.credit-check { display:flex; align-items:flex-start; gap:.6rem; margin:1rem 0; font-weight:600 }
+.credit-check input { margin-top:.2rem; flex:none }
+.credit-results { padding:0 1rem 1rem }
+.credit-tender { display:grid; gap:.4rem; justify-items:start; margin:.25rem 0 .8rem }
+.till-clear { padding:.4rem 1rem .75rem }
+#till-cash-change[hidden] { display:none }
+#till-cash-change [data-cash-change] { display:block; margin:.35rem 0 }
+.credit-slip { max-width:27rem; margin:auto; border:2px dashed var(--line,#cedcda); padding:1rem; text-align:center; background:#fff; color:#172c2b }
+.credit-slip h2,.credit-slip h3 { margin:.3rem 0 }
+.credit-slip code { display:block; overflow-wrap:anywhere; font-size:.85rem; letter-spacing:.03em }
+.credit-slip svg { width:min(45mm,80%); height:auto }
+@media print {
+  body:has(.credit-slip) > :not(dialog) { display:none !important }
+  body:has(.credit-slip) { background:white }
+  dialog:has(.credit-slip) { display:block; position:static; padding:0; margin:0; width:auto; max-width:none; max-height:none; border:0; box-shadow:none }
+  dialog:has(.credit-slip)::backdrop { background:white }
+  dialog:has(.credit-slip) :is(.dialog-head,.dialog-foot,[data-credit-print-note]) { display:none !important }
+  dialog:has(.credit-slip) .dialog-body { padding:0; overflow:visible }
+  .credit-slip { width:70mm; max-width:100%; border:0; padding:2mm; color:#000; break-inside:avoid }
+}

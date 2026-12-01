@@ -11,6 +11,16 @@ A React/Vite app for Pokémon card search, collections, vendor inventory, deals,
 
 Before pushing or deploying, check `gh auth status` and `firebase login:list`. Use `gh auth switch --user rafchucollects-svg` for this repository. Never use the Supercell GitHub account.
 
+## Vendor counter and register
+
+Open **Vendor → Deal calculator** to price a buy-in, photograph a card, confirm its printing, and negotiate a cash purchase or trade. The review shows stock, settlement direction and how the agreed amount is allocated across the incoming copies. **Counter checkout** keeps a basket on the signed-in user's browser and records completed sales in the existing inventory and transaction ledgers. **Stock control** assigns shelf locations, prints QR labels and records physical counts. **Till close** records a dated count for each currency against the transaction log.
+
+**Shop register** provides Rafchu’s separate shop workspace for team tills, sealed products, purchase orders, customer offers, vouchers, reservations, fulfillment, grading, consignment, channels and weekly close. Open the register from the vendor menu or download and extract its Mac launcher. The first launch creates a private, empty register. Its setup and backup instructions are included. [Register guide](register/README.md)
+
+Existing web inventory, prices, photos and business history stay under the original Firebase account. To entrust owned singles to the register, open **Stock transfer**, select the destination register ID and review each EUR ask and acquisition cost. Dispatch archives each complete source row and removes those copies from available web inventory in one transaction. Receive the file in the register, then import its signed receipts into Rafchu. The transfer history supports re-downloading a file. Receiving and sales can be replayed safely. Import the receiving receipt to record the physical register IDs. An unreceived transfer can be cancelled at its destination. Unsold, available copies can also be released back to the web inventory using a signed return file. Existing web consignments continue to use their original agreements.
+
+The register port uses the December 1, 2026 Keep source after its pricing, camera, draft and negotiated-deal fixes. The checksum list identifies the upstream inputs for future comparisons. Rafchu-specific changes include register identity, credentials, per-agreement consignment rates and the inventory handoff. [Source checksums](register/upstream.sha256)
+
 ## Development and checks
 
 Use Node 22 and Java 21 (for the Firestore emulator).

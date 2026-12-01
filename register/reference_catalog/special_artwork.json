@@ -1,0 +1,106 @@
+[
+  {
+    "names": [
+      "Moltres"
+    ],
+    "sets": [
+      "1999 Pokemon Japanese Promo ANA Airways",
+      "1999 ANA Airways",
+      "1999 ANA Everyone’s Happy Campaign"
+    ],
+    "numbers": [
+      "",
+      "146",
+      "unnumbered"
+    ],
+    "language": "Japanese",
+    "source": "Pokumon",
+    "image_url": "https://pokumon.com/wp-content/uploads/2021/03/JP_U106Unnumbered.jpg",
+    "thumbnail_url": "https://pokumon.com/wp-content/uploads/2021/03/JP_U106Unnumbered-212x300.jpg",
+    "reference_url": "https://pokumon.com/card/moltres-everyones-happy-campaign-1999-unnumbered/"
+  },
+  {
+    "names": [
+      "Zapdos"
+    ],
+    "sets": [
+      "1999 Pokemon Japanese Promo ANA Airways",
+      "1999 ANA Airways",
+      "1999 ANA Everyone’s Happy Campaign"
+    ],
+    "numbers": [
+      "",
+      "145",
+      "unnumbered"
+    ],
+    "language": "Japanese",
+    "source": "Pokumon",
+    "image_url": "https://pokumon.com/wp-content/uploads/2021/03/JP_U107Unnumbered.jpg",
+    "thumbnail_url": "https://pokumon.com/wp-content/uploads/2021/03/JP_U107Unnumbered-212x300.jpg",
+    "reference_url": "https://pokumon.com/card/zapdos-everyones-happy-campaign-1999-unnumbered/"
+  },
+  {
+    "names": [
+      "Pikachu",
+      "Pikachu (Snowflake)"
+    ],
+    "sets": [
+      "DP Black Star Promos",
+      "Diamond & Pearl DP Black Star Promos",
+      "Diamond & Pearl DP Black Star Promos SNOWFLAKE"
+    ],
+    "numbers": [
+      "DP16"
+    ],
+    "language": "English",
+    "markers": [
+      "snowflake"
+    ],
+    "source": "TCGplayer",
+    "image_url": "https://tcgplayer-cdn.tcgplayer.com/product/153100_in_1000x1000.jpg",
+    "thumbnail_url": "https://tcgplayer-cdn.tcgplayer.com/product/153100_in_1000x1000.jpg",
+    "reference_url": "https://www.tcgplayer.com/product/153100"
+  },
+  {
+    "names": [
+      "Charizard",
+      "Charizard-Holo"
+    ],
+    "sets": [
+      "Legendary Treasures",
+      "2013 Pokemon Black & White Legendary Treasures",
+      "Black & White Legendary Treasures"
+    ],
+    "numbers": [
+      "19",
+      "19/113"
+    ],
+    "language": "English",
+    "markers": [
+      "cosmos"
+    ],
+    "source": "TCGplayer",
+    "image_url": "https://tcgplayer-cdn.tcgplayer.com/product/226672_in_1000x1000.jpg",
+    "thumbnail_url": "https://tcgplayer-cdn.tcgplayer.com/product/226672_in_1000x1000.jpg",
+    "reference_url": "https://www.tcgplayer.com/product/226672"
+  },
+  {
+    "names": [
+      "Rayquaza Gold Star",
+      "Rayquaza ☆",
+      "Rayquaza Gold Star German"
+    ],
+    "sets": [
+      "EX Deoxys"
+    ],
+    "numbers": [
+      "107",
+      "107/107"
+    ],
+    "language": "German",
+    "source": "PokéWiki",
+    "image_url": "https://www.pokewiki.de/images/3/3c/Rayquaza_%E2%98%86_%28EX_Deoxys_107%29.jpg",
+    "thumbnail_url": "https://www.pokewiki.de/images/3/3c/Rayquaza_%E2%98%86_%28EX_Deoxys_107%29.jpg",
+    "reference_url": "https://www.pokewiki.de/Rayquaza_%E2%98%86_%28EX_Deoxys_107%29"
+  }
+]

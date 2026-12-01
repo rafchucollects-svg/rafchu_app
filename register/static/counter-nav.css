@@ -1,0 +1,83 @@
+.sidebar .brand-link {
+  margin-bottom: 22px;
+}
+.sidebar .counter-nav {
+  flex: 0 0 auto;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #3a615e;
+}
+.counter-sale-copy,
+.counter-sale-copy small {
+  display: block;
+}
+.counter-sale-copy small {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.25;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+}
+.counter-mobile {
+  display: none;
+}
+.counter-copy-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.counter-copy-summary .facts {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.counter-copy-summary .facts > div {
+  border: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.dialog-sale-shortcut:has(button:not([hidden])) {
+  padding: 12px 20px 0;
+}
+@media (min-width: 781px) and (max-height: 620px) {
+  .sidebar .brand-link { margin-bottom: 10px; }
+  .sidebar .counter-nav { margin-bottom: 8px; padding-bottom: 6px; }
+  .sidebar .side-bottom { padding-top: 6px; }
+}
+@media (max-width: 780px) {
+  .sidebar:not(.open) { visibility: hidden; }
+  .sidebar .counter-sidebar { display: none; }
+  .counter-mobile {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    gap: 3px;
+    padding: 4px clamp(6px, 2vw, 16px);
+    background: var(--side);
+  }
+  .counter-mobile .nav-label { display: none; }
+  .counter-mobile .nav-item {
+    justify-content: center;
+    text-align: center;
+    gap: 6px;
+    margin: 0;
+    padding: 5px 3px;
+    min-height: 45px;
+    line-height: 1.2;
+  }
+  .counter-mobile .nav-item.active { box-shadow: none; }
+  .counter-mobile small { overflow-wrap: anywhere; }
+  .counter-mobile ~ main :is(input, select, button, summary) { scroll-margin-top: 65px; }
+}
+@media (max-width: 420px) {
+  .counter-mobile .nav-item .icon { display: none; }
+}
