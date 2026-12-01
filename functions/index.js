@@ -4226,6 +4226,6 @@ const instinctBusiness = instinct.businessHandler({
   grantProvider:async () => (await admin.firestore().doc(instinct.GRANT).get()).data(),
 });
 exports.instinctBusiness = require("firebase-functions/v2/https").onRequest({
-  region:"us-central1",memory:"256MiB",timeoutSeconds:60,maxInstances:4,
+  region:"us-central1",memory:"512MiB",concurrency:1,timeoutSeconds:60,maxInstances:4,
 }, (req,res) => ["/owner/status","/owner/issue","/owner/revoke"].includes(req.path)
   ? instinctOwner(req,res) : instinctBusiness(req,res));

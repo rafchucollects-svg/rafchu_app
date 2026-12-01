@@ -64,9 +64,13 @@ async function handleMcp(req,res,{verify,business}){
   const input={method:binding.method,path:binding.path.replace("{workspace}",args.workspace),query,body:args.body,rawBody,
     get:name=>headers[name.toLowerCase()],is:type=>type===headers["content-type"]};
   const output={statusCode:200,set(){return this;},status(value){this.statusCode=value;return this;},type(value){this.mime=value;return this;},json(value){this.value=value;return this;},
-    send(value){this.value={mimeType:this.mime||"application/octet-stream",base64:Buffer.from(value).toString("base64")};return this;},end(){return this;}};
+    send(value){this.value={mimeType:this.mime||"application/octet-stream",base64:(Buffer.isBuffer(value)?value:Buffer.from(value)).toString("base64")};return this;},end(){return this;}};
   await business(input,output);
   const value=output.value??{ok:true};
-  return res.json(envelope({result:{isError:output.statusCode>=400,content:[{type:"text",text:JSON.stringify(value)}],structuredContent:value}}));
+  // Keep the entire binary result in one MCP field. Duplicating base64 into the text fallback
+  // would exceed the HTTPS response limit for supported 20 MiB PDFs.
+  const text=binding.method==="GET" && typeof value.base64==="string" && value.mimeType
+    ? "File content is in structuredContent.base64 ("+value.mimeType+")." : JSON.stringify(value);
+  return res.json(envelope({result:{isError:output.statusCode>=400,content:[{type:"text",text}],structuredContent:value}}));
 }
 module.exports={handleMcp};

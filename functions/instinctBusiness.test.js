@@ -149,3 +149,20 @@ test("managed values and timestamp transforms preserve inventory and receipt sch
   const good=operation("iida","U",{op:"create",resource:"reconciliationSources",id:"s",fields:{id:{stringValue:"s"}},serverTimestamps:["importedAt"]});
   assert.equal(good.updateTransforms[0].fieldPath,"importedAt");
 });
+test("largest supported PDF fits one MCP HTTPS response without duplicating base64",async()=>{
+  const length=20*1024*1024-1;
+  const fetchImpl=async(url,o)=>{
+    url=String(url);
+    if(url.includes("accounts:signInWithPassword"))return Response.json({localId:AGENT_UID,idToken:"verified"});
+    assert.equal(o.headers.Authorization,"Firebase verified");
+    return new Response(Buffer.alloc(length,0x77),{headers:{"content-type":"application/pdf"}});
+  };
+  const handler=businessHandler({grantProvider:async()=>grant,fetchImpl,log:()=>{}});
+  const headers={authorization:"Bearer "+credential,accept:"application/json, text/event-stream"};
+  const req={method:"POST",path:"/mcp",body:{jsonrpc:"2.0",id:2,method:"tools/call",params:{name:"readBusinessFile",arguments:{workspace:"iida",category:"billPdfs",file:"fixture.pdf"}}},is:m=>m==="application/json",get:n=>headers[n.toLowerCase()]};
+  const res={statusCode:200,set(){return this;},status(v){this.statusCode=v;return this;},json(v){this.value=v;}};
+  await handler(req,res);
+  assert.equal(res.value.result.structuredContent.base64.length,4*Math.ceil(length/3));
+  assert.ok(res.value.result.content[0].text.length<120);
+  assert.ok(Buffer.byteLength(JSON.stringify(res.value))<32*1024*1024);
+});
